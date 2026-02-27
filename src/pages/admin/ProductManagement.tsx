@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { CATEGORY_LABELS } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
 type ProductCategory = Database["public"]["Enums"]["product_category"];
@@ -21,23 +21,37 @@ export default function ProductManagement() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
 
+  // Add product form
   const [sku, setSku] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ProductCategory>("stroje");
   const [price, setPrice] = useState("");
 
+  // XML import form
+  const [feedUrl, setFeedUrl] = useState("");
+  const [itemElement, setItemElement] = useState("SHOPITEM");
+  const [skuElement, setSkuElement] = useState("CODE");
+  const [nameElement, setNameElement] = useState("PRODUCTNAME");
+  const [priceElement, setPriceElement] = useState("PRICE_VAT");
+  const [categoryElement, setCategoryElement] = useState("");
+  const [defaultCategory, setDefaultCategory] = useState<ProductCategory>("stroje");
+
   useEffect(() => {
-    supabase
+    loadProducts();
+  }, []);
+
+  async function loadProducts() {
+    const { data } = await supabase
       .from("products")
       .select("*")
       .order("category")
-      .order("name")
-      .then(({ data }) => {
-        setProducts(data || []);
-        setLoading(false);
-      });
-  }, []);
+      .order("name");
+    setProducts(data || []);
+    setLoading(false);
+  }
 
   async function addProduct() {
     if (!sku || !name || !price) return;
@@ -64,36 +78,112 @@ export default function ProductManagement() {
     }
   }
 
+  async function importFromXml() {
+    if (!feedUrl) return;
+    setImporting(true);
+
+    try {
+      const res = await supabase.functions.invoke("import-products-xml", {
+        body: {
+          feed_url: feedUrl,
+          item_element: itemElement,
+          sku_element: skuElement,
+          name_element: nameElement,
+          price_element: priceElement,
+          category_element: categoryElement || null,
+          default_category: defaultCategory,
+        },
+      });
+
+      if (res.error || res.data?.error) {
+        toast({
+          title: "Chyba importu",
+          description: res.data?.error || res.error?.message || "Nepodarilo sa importovať",
+          variant: "destructive",
+        });
+      } else {
+        const d = res.data;
+        toast({
+          title: "Import dokončený",
+          description: `Celkom: ${d.total}, Pridaných: ${d.inserted}, Aktualizovaných: ${d.updated}, Chýb: ${d.errors}`,
+        });
+        setImportDialogOpen(false);
+        loadProducts();
+      }
+    } catch (e: any) {
+      toast({ title: "Chyba", description: e.message, variant: "destructive" });
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <AppLayout title="Správa produktov">
       <div className="max-w-4xl space-y-4">
-        <div className="flex justify-between items-center">
+        <div className="flex justify-between items-center gap-2">
           <p className="text-sm text-muted-foreground">{products.length} produktov</p>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button><Plus className="mr-2 h-4 w-4" />Pridať produkt</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>Nový produkt</DialogTitle></DialogHeader>
-              <div className="space-y-3">
-                <div><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} /></div>
-                <div><Label>Názov</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-                <div>
-                  <Label>Kategória</Label>
-                  <Select value={category} onValueChange={(v) => setCategory(v as ProductCategory)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
-                        <SelectItem key={k} value={k}>{v}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+          <div className="flex gap-2">
+            {/* XML Import Dialog */}
+            <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline"><Upload className="mr-2 h-4 w-4" />Importovať z XML</Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-lg">
+                <DialogHeader><DialogTitle>Import produktov z XML feedu</DialogTitle></DialogHeader>
+                <div className="space-y-3">
+                  <div><Label>URL XML feedu</Label><Input placeholder="https://example.com/feed.xml" value={feedUrl} onChange={(e) => setFeedUrl(e.target.value)} /></div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div><Label>Element produktu</Label><Input value={itemElement} onChange={(e) => setItemElement(e.target.value)} placeholder="SHOPITEM" /></div>
+                    <div><Label>Element SKU</Label><Input value={skuElement} onChange={(e) => setSkuElement(e.target.value)} placeholder="CODE" /></div>
+                    <div><Label>Element názvu</Label><Input value={nameElement} onChange={(e) => setNameElement(e.target.value)} placeholder="PRODUCTNAME" /></div>
+                    <div><Label>Element ceny s DPH</Label><Input value={priceElement} onChange={(e) => setPriceElement(e.target.value)} placeholder="PRICE_VAT" /></div>
+                  </div>
+                  <div><Label>Element kategórie (voliteľné)</Label><Input value={categoryElement} onChange={(e) => setCategoryElement(e.target.value)} placeholder="CATEGORYTEXT" /></div>
+                  <div>
+                    <Label>Predvolená kategória</Label>
+                    <Select value={defaultCategory} onValueChange={(v) => setDefaultCategory(v as ProductCategory)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+                          <SelectItem key={k} value={k}>{v}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button onClick={importFromXml} disabled={importing || !feedUrl} className="w-full">
+                    {importing ? "Importuje sa..." : "Spustiť import"}
+                  </Button>
                 </div>
-                <div><Label>Predajná cena s DPH (€)</Label><Input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-                <Button onClick={addProduct} className="w-full">Pridať</Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+              </DialogContent>
+            </Dialog>
+
+            {/* Add product Dialog */}
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+              <DialogTrigger asChild>
+                <Button><Plus className="mr-2 h-4 w-4" />Pridať produkt</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Nový produkt</DialogTitle></DialogHeader>
+                <div className="space-y-3">
+                  <div><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} /></div>
+                  <div><Label>Názov</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+                  <div>
+                    <Label>Kategória</Label>
+                    <Select value={category} onValueChange={(v) => setCategory(v as ProductCategory)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+                          <SelectItem key={k} value={k}>{v}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div><Label>Predajná cena s DPH (€)</Label><Input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
+                  <Button onClick={addProduct} className="w-full">Pridať</Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
 
         {loading ? (
