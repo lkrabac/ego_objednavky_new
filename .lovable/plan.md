@@ -1,89 +1,45 @@
 
 
-# EGO Power+ B2B Objednávkový Systém
+# Implementacia editovania objednavky pre dealera
 
-## Prehľad
-Interný objednávkový systém pre EGO Power+ distribútora. Aplikácia slúži na správu objednávok medzi distribútorom (admin) a jeho dealermi. Bez registrácie – iba prihlásenie pre existujúcich používateľov.
+## Prehlad
+Pridanie moznosti pre dealera editovat existujucu objednavku (pridavat/odobertat polozky, menit mnozstvo, menit splatnost) v povolených stavoch: Draft, Prijate, Potvrdene. V stavoch Vybavovane, Pripravene na odoslanie a Odoslane bude objednavka len na citanie.
 
----
+## Zmeny
 
-## 1. Autentifikácia a roly
-- **Login stránka** – email + heslo, žiadna registrácia
-- **Roly**: `admin` a `dealer` uložené v samostatnej tabuľke `user_roles`
-- Po prihlásení automatický redirect na dashboard podľa role
-- Bezpečnostná funkcia `has_role()` (SECURITY DEFINER) na kontrolu rolí v RLS politikách
+### 1. Nova stranka `EditOrder.tsx`
+- Vytvorit novu stranku `src/pages/EditOrder.tsx` ktora bude zdielat UI logiku s `CreateOrder.tsx`
+- Nacita existujucu objednavku + polozky z databazy
+- Umozni pridavat/odobertat produkty, menit mnozstvo, menit typ splatnosti
+- Pri ulozeni:
+  - Zmaze stare `order_items` pre danu objednavku
+  - Vlozi nove `order_items` s aktualnymi hodnotami
+  - Aktualizuje `orders` (payment_terms, updated_at)
+- Validacia: ak stav objednavky nie je v `DEALER_EDITABLE_STATUSES`, presmerovanie na detail (read-only)
 
-## 2. Databázový model (Supabase/Lovable Cloud)
-- **profiles** – meno dealera, IČO/DIČ, rabatová skupina (K1–K4)
-- **user_roles** – väzba user ↔ rola (admin/dealer)
-- **products** – SKU, názov, kategória (stroje / batérie_ridery_traktory / príslušenstvo), predajná cena s DPH
-- **orders** – dealer_id, stav, typ splatnosti (normal_21 / fast_3), DPH sadzba, dátumy
-- **order_items** – snapshoty (SKU, názov, cena, rabat%), množstvo, vypočítané súčty
-- **order_status_history** – audit log: starý stav, nový stav, kto zmenil, kedy
+### 2. Aktualizacia `DealerOrderDetail.tsx`
+- Pouzit existujucu premennu `canEdit` na zobrazenie tlacidla "Editovat objednavku"
+- Tlacidlo presmeruje na `/dealer/orders/:id/edit`
+- Zobrazit len ak `canEdit === true`
 
-RLS politiky: dealer vidí len svoje objednávky, admin vidí všetko.
+### 3. Nova routa v `App.tsx`
+- Pridat route `/dealer/orders/:id/edit` -> `EditOrder` komponent
+- Chranena cez `ProtectedRoute` s rolou `dealer`
 
-## 3. Dealer Dashboard
-- **Hlavná stránka** po prihlásení s:
-  - CTA tlačidlo "Vytvoriť novú objednávku"
-  - Sekcia **Drafty** (neodoslané objednávky)
-  - Sekcia **Odoslané / História** s prehľadom (číslo, dátum, stav, suma bez/s DPH)
-- Dealer môže editovať objednávku len v stavoch: Draft, Prijaté, Potvrdené
-- Objednávky v stavoch Vybavované, Pripravené na odoslanie, Odoslané sú len na čítanie
+### 4. RLS politiky
+- Existujuce RLS politiky uz umoznuju dealerom mazat a vkladat order_items pre vlastne objednavky (ALL policy), takze nie su potrebne zmeny v databaze
+- Existujuca UPDATE politika na `orders` tabulu tiez pokryva tuto funkcionalitu
 
-## 4. Vytvorenie objednávky (Dealer)
-- **Wizard-like flow**:
-  1. Výber splatnosti (normálna 21 dní / rýchla 3 dni)
-  2. Pridávanie produktov – vyhľadávanie podľa SKU/názvu, nastavenie množstva
-  3. Automatický výpočet cien podľa rabatovej skupiny dealera a zvolenej splatnosti
-  4. Sumár s cenami za kus aj riadkovo (bez DPH + s DPH)
-  5. Uložiť ako Draft alebo rovno Odoslať (Draft → Prijaté)
+## Technicke detaily
 
-## 5. Rabatový systém
-- 4 rabatové skupiny (K1–K4) × 3 produktové kategórie × 2 typy splatnosti
-- Pevná tabuľka rabatov uložená v databáze podľa špecifikácie (napr. K1 Stroje: 17%/20%)
-- **Výpočet**: Dealer cena s DPH = predajná cena × (1 - rabat%), bez DPH = cena s DPH / 1.20
-- DPH sadzba konfigurovateľná (default 20%)
-- V UI vždy zobrazené: cena/ks bez DPH, cena/ks s DPH, riadkový súčet bez/s DPH
+### EditOrder.tsx - klucova logika
+- Pri nacitani: fetch objednavky, overit `DEALER_EDITABLE_STATUSES.includes(order.status)`, ak nie -> redirect
+- Fetch order_items + products + discount_rates
+- Naplnit `lines[]` z existujucich order_items (namapovat na produkty)
+- Pri zmene splatnosti: prepocitat zlavy pre vsetky riadky
+- Pri ulozeni: transakcia (delete starych items, insert novych, update objednavky)
+- Moznost "Ulozit" (zachovat stav) alebo "Odoslat" (zmenit na prijate ak je draft)
 
-## 6. Admin Dashboard
-- **Tabuľka všetkých objednávok** s filtrami:
-  - Podľa dealera, stavu, dátumu, fulltext (číslo objednávky / SKU)
-- **Detail objednávky**:
-  - Zoznam položiek (SKU, názov, množstvo, ceny)
-  - Súhrn (subtotal, DPH, total)
-  - Dropdown na zmenu stavu + uložiť
-  - Timeline/audit log zmien stavov
-- Admin nemôže meniť rabat v existujúcej objednávke
-
-## 7. Správa dealerov (Admin)
-- Zoznam dealerov s ich rabatovou skupinou
-- Možnosť zmeniť rabatovú skupinu (platí pre budúce objednávky)
-- Vytvorenie nového dealera (admin vytvorí účet)
-
-## 8. Správa produktov (Admin)
-- Jednoduchý zoznam produktov s možnosťou pridať/editovať
-- Placeholder pre budúci import (napr. Shopify feed)
-- Seed dataset s realistickými SKU a cenami
-
-## 9. Stavy objednávok
-- Draft → Prijaté → Potvrdené → Vybavované → Pripravené na odoslanie → Odoslané
-- Každá zmena stavu sa zapíše do audit logu
-- Validácia povolených prechodov
-
-## 10. UI / Layout
-- Moderný čistý dizajn so sidebar navigáciou
-- Sidebar menu podľa role (dealer vs admin)
-- Všetky texty v slovenčine
-- Responzívny dizajn
-
-## 11. Seed dáta
-- 1 admin účet, 2 dealer účty (K1 a K3)
-- Produkty v každej kategórii s realistickými EGO Power+ SKU a cenami
-- Ukážkové objednávky v rôznych stavoch na otestovanie
-
-## Technický prístup
-- **Frontend**: React + TypeScript + Tailwind + shadcn/ui
-- **Backend**: Lovable Cloud (Supabase) – databáza, auth, RLS, edge functions
-- **Bezpečnosť**: RLS politiky, server-side autorizácia, role-based routing, input validácia
+### Zdielanie kodu
+- Extrahovat spolocny komponent `OrderForm` pouzivany v `CreateOrder` aj `EditOrder`, alebo jednoducho duplikovat logiku v `EditOrder` s drobnymi upravami (jednoduchsie, menej rizikove)
 
