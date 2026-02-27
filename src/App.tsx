@@ -2,11 +2,27 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Index from "./pages/Index";
-import NotFound from "./pages/NotFound";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
+import Login from "@/pages/Login";
+import DealerDashboard from "@/pages/DealerDashboard";
+import CreateOrder from "@/pages/CreateOrder";
+import DealerOrderDetail from "@/pages/DealerOrderDetail";
+import AdminDashboard from "@/pages/admin/AdminDashboard";
+import AdminOrderDetail from "@/pages/admin/AdminOrderDetail";
+import DealerManagement from "@/pages/admin/DealerManagement";
+import ProductManagement from "@/pages/admin/ProductManagement";
+import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
+
+function RootRedirect() {
+  const { user, role, loading } = useAuth();
+  if (loading) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={role === "admin" ? "/admin" : "/dealer"} replace />;
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -14,11 +30,25 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <AuthProvider>
+          <Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/login" element={<Login />} />
+
+            {/* Dealer routes */}
+            <Route path="/dealer" element={<ProtectedRoute requiredRole="dealer"><DealerDashboard /></ProtectedRoute>} />
+            <Route path="/dealer/orders/new" element={<ProtectedRoute requiredRole="dealer"><CreateOrder /></ProtectedRoute>} />
+            <Route path="/dealer/orders/:id" element={<ProtectedRoute requiredRole="dealer"><DealerOrderDetail /></ProtectedRoute>} />
+
+            {/* Admin routes */}
+            <Route path="/admin" element={<ProtectedRoute requiredRole="admin"><AdminDashboard /></ProtectedRoute>} />
+            <Route path="/admin/orders/:id" element={<ProtectedRoute requiredRole="admin"><AdminOrderDetail /></ProtectedRoute>} />
+            <Route path="/admin/dealers" element={<ProtectedRoute requiredRole="admin"><DealerManagement /></ProtectedRoute>} />
+            <Route path="/admin/products" element={<ProtectedRoute requiredRole="admin"><ProductManagement /></ProtectedRoute>} />
+
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
