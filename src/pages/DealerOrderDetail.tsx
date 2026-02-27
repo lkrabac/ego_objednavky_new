@@ -111,6 +111,11 @@ export default function DealerOrderDetail() {
             </span>
           </div>
           <div className="flex gap-2">
+            {canEdit && (
+              <Button variant="outline" onClick={() => navigate(`/dealer/orders/${order.id}/edit`)}>
+                Editovať objednávku
+              </Button>
+            )}
             {order.status === "draft" && (
               <Button onClick={submitOrder}>Odoslať objednávku</Button>
             )}
