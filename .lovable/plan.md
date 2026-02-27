@@ -1,45 +1,92 @@
 
 
-# Implementacia editovania objednavky pre dealera
+# Vytvorenie dealera z admin UI + XML feed import produktov
 
-## Prehlad
-Pridanie moznosti pre dealera editovat existujucu objednavku (pridavat/odobertat polozky, menit mnozstvo, menit splatnost) v povolených stavoch: Draft, Prijate, Potvrdene. V stavoch Vybavovane, Pripravene na odoslanie a Odoslane bude objednavka len na citanie.
+## 1. Vytvorenie noveho dealera (Admin)
 
-## Zmeny
+### Princip
+Admin vyplni formular (email, heslo, nazov firmy, ICO, DIC, rabatova skupina) a system vytvori noveho dealera. Kedze vytvarat uzivatelov v Supabase Auth vyzaduje service role key (nie je dostupny na fronte), pouzijeme backend funkciu.
 
-### 1. Nova stranka `EditOrder.tsx`
-- Vytvorit novu stranku `src/pages/EditOrder.tsx` ktora bude zdielat UI logiku s `CreateOrder.tsx`
-- Nacita existujucu objednavku + polozky z databazy
-- Umozni pridavat/odobertat produkty, menit mnozstvo, menit typ splatnosti
-- Pri ulozeni:
-  - Zmaze stare `order_items` pre danu objednavku
-  - Vlozi nove `order_items` s aktualnymi hodnotami
-  - Aktualizuje `orders` (payment_terms, updated_at)
-- Validacia: ak stav objednavky nie je v `DEALER_EDITABLE_STATUSES`, presmerovanie na detail (read-only)
+### Zmeny
 
-### 2. Aktualizacia `DealerOrderDetail.tsx`
-- Pouzit existujucu premennu `canEdit` na zobrazenie tlacidla "Editovat objednavku"
-- Tlacidlo presmeruje na `/dealer/orders/:id/edit`
-- Zobrazit len ak `canEdit === true`
+**Nova backend funkcia `supabase/functions/create-dealer/index.ts`**
+- Prijme: email, password, company_name, ico, dic, discount_group
+- Pouzije service role key na vytvorenie uzivatela cez `supabase.auth.admin.createUser()`
+- Vlozi zaznam do `user_roles` (role: dealer)
+- Aktualizuje `profiles` (company_name, ico, dic, discount_group)
+- Vrati uspech/chybu
 
-### 3. Nova routa v `App.tsx`
-- Pridat route `/dealer/orders/:id/edit` -> `EditOrder` komponent
-- Chranena cez `ProtectedRoute` s rolou `dealer`
+**Aktualizacia `supabase/config.toml`**
+- Pridat `[functions.create-dealer]` s `verify_jwt = false` (autorizacia sa overi v kode cez admin token)
 
-### 4. RLS politiky
-- Existujuce RLS politiky uz umoznuju dealerom mazat a vkladat order_items pre vlastne objednavky (ALL policy), takze nie su potrebne zmeny v databaze
-- Existujuca UPDATE politika na `orders` tabulu tiez pokryva tuto funkcionalitu
+**Aktualizacia `src/pages/admin/DealerManagement.tsx`**
+- Pridat tlacidlo "Pridat dealera" otvarajuce dialog
+- Formular: email, heslo, nazov firmy, ICO (volitelne), DIC (volitelne), rabatova skupina (K1-K4)
+- Po odoslani zavola edge funkciu a refreshne zoznam dealerov
+
+---
+
+## 2. XML Feed Import produktov
+
+### Princip
+Admin moze importovat produkty z XML feedu (typicky z eshopu). Zada URL XML feedu, backend funkcia ho stiahne, parsne a upsertne produkty do databazy. Admin nakonfiguruje mapovanie XML elementov na stlpce (SKU, nazov, cena, kategoria).
+
+### Zmeny
+
+**Nova backend funkcia `supabase/functions/import-products-xml/index.ts`**
+- Prijme: URL XML feedu + mapovanie poloziek (xpath/element names pre SKU, nazov, cenu, kategoriu)
+- Stiahne XML z URL
+- Parsne XML (pouzije DOMParser dostupny v Deno)
+- Pre kazdy produkt: upsert do `products` tabulky (on conflict SKU -> update name, price, category)
+- Vrati statistiku: kolko pridanych, kolko aktualizovanych, kolko chyb
+
+**Aktualizacia `supabase/config.toml`**
+- Pridat `[functions.import-products-xml]` s `verify_jwt = false`
+
+**Nova stranka alebo sekcia v `src/pages/admin/ProductManagement.tsx`**
+- Pridat tlacidlo "Importovat z XML"
+- Dialog s polami:
+  - URL XML feedu
+  - Nazov XML elementu pre produkt (napr. `SHOPITEM`)
+  - Mapovanie: element pre SKU, nazov, cenu s DPH
+  - Dropdown pre defaultnu kategoriu (alebo element pre kategoriu)
+- Po odoslani zobrazi vysledok importu (pocty) a refreshne zoznam
+
+**Migrace: pridanie UNIQUE constraint na `products.sku`**
+- Potrebne pre upsert (ON CONFLICT). Overime ci uz existuje, ak nie, pridame.
+
+---
 
 ## Technicke detaily
 
-### EditOrder.tsx - klucova logika
-- Pri nacitani: fetch objednavky, overit `DEALER_EDITABLE_STATUSES.includes(order.status)`, ak nie -> redirect
-- Fetch order_items + products + discount_rates
-- Naplnit `lines[]` z existujucich order_items (namapovat na produkty)
-- Pri zmene splatnosti: prepocitat zlavy pre vsetky riadky
-- Pri ulozeni: transakcia (delete starych items, insert novych, update objednavky)
-- Moznost "Ulozit" (zachovat stav) alebo "Odoslat" (zmenit na prijate ak je draft)
+### Edge funkcia create-dealer
+```
+POST /create-dealer
+Headers: Authorization (admin bearer token)
+Body: { email, password, company_name, ico?, dic?, discount_group }
+```
+- Overenie: skontroluje ze volajuci ma rolu admin
+- Vytvori usera, priradi rolu, nastavi profil
 
-### Zdielanie kodu
-- Extrahovat spolocny komponent `OrderForm` pouzivany v `CreateOrder` aj `EditOrder`, alebo jednoducho duplikovat logiku v `EditOrder` s drobnymi upravami (jednoduchsie, menej rizikove)
+### Edge funkcia import-products-xml
+```
+POST /import-products-xml
+Headers: Authorization (admin bearer token)
+Body: { feed_url, item_element, sku_element, name_element, price_element, category_element?, default_category }
+```
+- Overenie: admin rola
+- Fetch XML -> parse -> upsert products
+- Kategoria: ak je v XML, namapuje na enum; ak nie, pouzije default
+
+### Priklad XML feedu (Heureka/Google Shopping format)
+```xml
+<SHOP>
+  <SHOPITEM>
+    <CODE>LM2135E-SP</CODE>
+    <PRODUCTNAME>EGO LM2135E-SP kosacka</PRODUCTNAME>
+    <PRICE_VAT>899.00</PRICE_VAT>
+    <CATEGORYTEXT>Stroje</CATEGORYTEXT>
+  </SHOPITEM>
+</SHOP>
+```
 
