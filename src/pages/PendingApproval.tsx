@@ -2,7 +2,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Leaf, Clock } from "lucide-react";
+import { Clock } from "lucide-react";
+import logo from "@/assets/logo.svg";
 
 export default function PendingApproval() {
   const { user, profile, role, loading, signOut } = useAuth();
@@ -25,9 +26,7 @@ export default function PendingApproval() {
       <Card className="w-full max-w-sm shadow-lg">
         <CardHeader className="text-center space-y-2">
           <div className="flex justify-center">
-            <div className="rounded-full bg-primary/10 p-3">
-              <Leaf className="h-8 w-8 text-primary" />
-            </div>
+            <img src={logo} alt="EGO Power+" className="h-8" />
           </div>
           <CardTitle className="text-xl flex items-center justify-center gap-2">
             <Clock className="h-5 w-5" />
