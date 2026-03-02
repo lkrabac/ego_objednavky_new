@@ -10,7 +10,7 @@ interface Props {
 }
 
 export function ProtectedRoute({ children, requiredRole }: Props) {
-  const { user, role, loading } = useAuth();
+  const { user, role, profile, loading } = useAuth();
 
   if (loading) {
     return (
@@ -21,6 +21,7 @@ export function ProtectedRoute({ children, requiredRole }: Props) {
   }
 
   if (!user) return <Navigate to="/login" replace />;
+  if (profile && !profile.approved) return <Navigate to="/pending-approval" replace />;
   if (requiredRole && role !== requiredRole) {
     return <Navigate to={role === "admin" ? "/admin" : "/dealer"} replace />;
   }

@@ -6,6 +6,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Login from "@/pages/Login";
+import Register from "@/pages/Register";
+import PendingApproval from "@/pages/PendingApproval";
 import DealerDashboard from "@/pages/DealerDashboard";
 import CreateOrder from "@/pages/CreateOrder";
 import DealerOrderDetail from "@/pages/DealerOrderDetail";
@@ -35,6 +37,8 @@ const App = () => (
           <Routes>
             <Route path="/" element={<RootRedirect />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/pending-approval" element={<PendingApproval />} />
 
             {/* Dealer routes */}
             <Route path="/dealer" element={<ProtectedRoute requiredRole="dealer"><DealerDashboard /></ProtectedRoute>} />

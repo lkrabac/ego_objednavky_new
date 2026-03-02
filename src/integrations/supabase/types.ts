@@ -198,6 +198,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          approved: boolean
           company_name: string
           created_at: string
           dic: string | null
@@ -207,6 +208,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          approved?: boolean
           company_name?: string
           created_at?: string
           dic?: string | null
@@ -216,6 +218,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          approved?: boolean
           company_name?: string
           created_at?: string
           dic?: string | null

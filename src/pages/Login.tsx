@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { Navigate } from "react-router-dom";
+import { Navigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,6 +78,10 @@ export default function Login() {
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? "Prihlasovanie..." : "Prihlásiť sa"}
             </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              Nemáte účet?{" "}
+              <Link to="/register" className="text-primary hover:underline">Zaregistrovať sa</Link>
+            </p>
           </form>
         </CardContent>
       </Card>
