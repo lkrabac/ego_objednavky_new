@@ -51,12 +51,12 @@ export default function ProductManagement() {
   const [editActive, setEditActive] = useState(true);
 
   // XML import form
-  const [feedUrl, setFeedUrl] = useState("");
+  const [feedUrl, setFeedUrl] = useState("https://feeds.litcommerce.com/ac9f8978e44ea1f85ec2f707bf996d253ccaab60f2f76ce9a7aa807b82d74bb6.xml");
   const [itemElement, setItemElement] = useState("SHOPITEM");
   const [skuElement, setSkuElement] = useState("ITEM_ID");
   const [nameElement, setNameElement] = useState("PRODUCTNAME");
   const [priceElement, setPriceElement] = useState("PRICE_VAT");
-  const [categoryElement, setCategoryElement] = useState("");
+  const [categoryElement, setCategoryElement] = useState("CATEGORYTEXT");
   const [defaultCategory, setDefaultCategory] = useState<ProductCategory>("stroje");
 
   useEffect(() => {

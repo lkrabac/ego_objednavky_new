@@ -8,21 +8,85 @@ const corsHeaders = {
 };
 
 const SKU_PREFIXES_BATERIE: string[] = ["ZT", "TR", "BA", "CH", "CHV", "CCH", "BH", "BHX", "CHX", "PGX", "HC"];
-const PRISLUSENSTVO_KEYWORDS = ["noz", "nôž", "žací", "zaci", "lista", "lišta", "lanko", "filter", "olej", "koleso", "remen", "klin", "sviecka", "sviečka", "hadica", "tryska", "nahradny", "náhradný", "diel", "sada", "adapter", "adaptér"];
 
-function detectCategory(sku: string, name: string): string {
+// Map feed CATEGORYTEXT values to our DB categories
+const CATEGORY_TEXT_MAP: Record<string, string> = {
+  "traktory a ridery": "baterie_ridery_traktory",
+  "batérie": "baterie_ridery_traktory",
+  "baterie": "baterie_ridery_traktory",
+  "nabíjačky": "baterie_ridery_traktory",
+  "nabijacky": "baterie_ridery_traktory",
+  "batérie a nabíjačky": "baterie_ridery_traktory",
+  "kosačky": "stroje",
+  "kosacky": "stroje",
+  "robotické kosačky": "stroje",
+  "roboticke kosacky": "stroje",
+  "plotostrihy": "stroje",
+  "fukáre": "stroje",
+  "fukare": "stroje",
+  "krovinorezy": "stroje",
+  "reťazové píly": "stroje",
+  "retazove pily": "stroje",
+  "teleskopický systém": "stroje",
+  "teleskopicky system": "stroje",
+  "multi-tool systém": "stroje",
+  "multi-tool system": "stroje",
+  "pohonná jednotka": "stroje",
+  "pohonna jednotka": "stroje",
+  "lifestyle": "stroje",
+  "príslušenstvo": "prislusenstvo",
+  "prislusenstvo": "prislusenstvo",
+  "nadstavce": "stroje",
+};
+
+function norm(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function detectCategory(sku: string, name: string, categoryText?: string): string {
+  // 1. Try CATEGORYTEXT from feed first
+  if (categoryText) {
+    const cats = categoryText.split(",").map(c => c.trim());
+    for (const cat of cats) {
+      const catNorm = norm(cat);
+      if (catNorm === "všetky produkty" || catNorm === "vsetky produkty") continue;
+      if (CATEGORY_TEXT_MAP[catNorm] !== undefined) {
+        return CATEGORY_TEXT_MAP[catNorm];
+      }
+      // Partial match
+      for (const [key, val] of Object.entries(CATEGORY_TEXT_MAP)) {
+        if (catNorm.includes(key) || key.includes(catNorm)) {
+          return val;
+        }
+      }
+    }
+  }
+
+  // 2. Fallback: SKU prefix detection
   const skuUpper = sku.toUpperCase();
-  // Sort prefixes by length descending so longer prefixes match first
   const sorted = [...SKU_PREFIXES_BATERIE].sort((a, b) => b.length - a.length);
   for (const prefix of sorted) {
     if (skuUpper.startsWith(prefix)) return "baterie_ridery_traktory";
   }
-  const nameLower = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  for (const kw of PRISLUSENSTVO_KEYWORDS) {
-    const kwNorm = kw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    if (nameLower.includes(kwNorm)) return "prislusenstvo";
-  }
+
+  // 3. Default: stroje
   return "stroje";
+}
+
+function extractSku(item: any, skuSelector: string): string | null {
+  // First try direct element
+  const direct = item.querySelector(skuSelector)?.textContent?.trim();
+  if (direct) return direct;
+
+  // Try param-based SKU extraction (Shopify feeds)
+  const params = item.querySelectorAll("param");
+  for (const param of params) {
+    const paramName = param.querySelector("param_name")?.textContent?.trim();
+    if (paramName?.toUpperCase() === "SKU") {
+      return param.querySelector("val")?.textContent?.trim() || null;
+    }
+  }
+  return null;
 }
 
 serve(async (req) => {
@@ -127,7 +191,7 @@ serve(async (req) => {
 
     for (const item of items) {
       try {
-        const sku = item.querySelector(skuSelector)?.textContent?.trim();
+        const sku = extractSku(item, skuSelector);
         const name = item.querySelector(nameSelector)?.textContent?.trim();
         const priceStr = item.querySelector(priceSelector)?.textContent?.trim();
 
@@ -144,7 +208,14 @@ serve(async (req) => {
           continue;
         }
 
-        const category = detectCategory(sku, name);
+        // Get CATEGORYTEXT if available
+        const categoryText = categorySelector
+          ? item.querySelector(categorySelector)?.textContent?.trim()
+          : null;
+
+        const category = detectCategory(sku, name, categoryText || undefined);
+
+        console.log(`Product ${sku}: categoryText="${categoryText}" -> ${category}`);
 
         const { data: existing } = await adminClient
           .from("products")
