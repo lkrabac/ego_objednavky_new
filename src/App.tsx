@@ -27,6 +27,7 @@ function RootRedirect() {
   return <Navigate to={role === "admin" ? "/admin" : "/dealer"} replace />;
 }
 
+// App component
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
