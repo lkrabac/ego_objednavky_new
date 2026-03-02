@@ -4,8 +4,8 @@ import {
   Users,
   Package,
   LogOut,
-  Leaf,
 } from "lucide-react";
+import logo from "@/assets/logo.svg";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -44,12 +44,7 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border p-4">
         <div className="flex items-center gap-2">
-          <Leaf className="h-6 w-6 text-sidebar-primary shrink-0" />
-          {!collapsed && (
-            <span className="font-bold text-sidebar-primary-foreground text-lg tracking-tight">
-              EGO Power+
-            </span>
-          )}
+          <img src={logo} alt="EGO Power+" className="h-6 shrink-0" />
         </div>
         {!collapsed && profile && (
           <p className="mt-1 text-xs text-sidebar-foreground/60 truncate">

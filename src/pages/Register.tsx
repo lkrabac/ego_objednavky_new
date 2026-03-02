@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Leaf } from "lucide-react";
+import logo from "@/assets/logo.svg";
 
 export default function Register() {
   const { user, role } = useAuth();
@@ -28,12 +28,9 @@ export default function Register() {
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
         <Card className="w-full max-w-sm shadow-lg">
           <CardHeader className="text-center space-y-2">
-            <div className="flex justify-center">
-              <div className="rounded-full bg-primary/10 p-3">
-                <Leaf className="h-8 w-8 text-primary" />
-              </div>
-            </div>
-            <CardTitle className="text-xl">Registrácia úspešná</CardTitle>
+          <div className="flex justify-center">
+            <img src={logo} alt="EGO Power+" className="h-8" />
+          </div>
           </CardHeader>
           <CardContent className="text-center space-y-4">
             <p className="text-sm text-muted-foreground">
@@ -102,9 +99,7 @@ export default function Register() {
       <Card className="w-full max-w-sm shadow-lg">
         <CardHeader className="text-center space-y-2">
           <div className="flex justify-center">
-            <div className="rounded-full bg-primary/10 p-3">
-              <Leaf className="h-8 w-8 text-primary" />
-            </div>
+            <img src={logo} alt="EGO Power+" className="h-8" />
           </div>
           <CardTitle className="text-2xl">Registrácia dealera</CardTitle>
           <p className="text-sm text-muted-foreground">Vytvorte si účet pre objednávkový systém</p>

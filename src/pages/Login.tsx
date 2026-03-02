@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Leaf } from "lucide-react";
+import logo from "@/assets/logo.svg";
 
 export default function Login() {
   const { user, role, signIn, loading } = useAuth();
@@ -40,11 +40,8 @@ export default function Login() {
       <Card className="w-full max-w-sm shadow-lg">
         <CardHeader className="text-center space-y-2">
           <div className="flex justify-center">
-            <div className="rounded-full bg-primary/10 p-3">
-              <Leaf className="h-8 w-8 text-primary" />
-            </div>
+            <img src={logo} alt="EGO Power+" className="h-8" />
           </div>
-          <CardTitle className="text-2xl">EGO Power+</CardTitle>
           <p className="text-sm text-muted-foreground">Objednávkový systém pre dealerov</p>
         </CardHeader>
         <CardContent>
