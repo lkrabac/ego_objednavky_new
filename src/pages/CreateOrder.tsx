@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
+import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
@@ -35,6 +36,7 @@ export default function CreateOrder() {
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState("");
   const vatRate = 20;
 
   useEffect(() => {
@@ -126,6 +128,7 @@ export default function CreateOrder() {
           status: submit ? "prijate" : "draft",
           payment_terms: paymentTerms,
           vat_rate: vatRate,
+          note: note || null,
           order_number: "", // trigger will generate
         })
         .select()
@@ -275,11 +278,26 @@ export default function CreateOrder() {
           </CardContent>
         </Card>
 
-        {/* Step 3: Summary */}
+        {/* Step 3: Note */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">3. Poznámka k objednávke</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Textarea
+              placeholder="Voliteľná poznámka k objednávke..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+            />
+          </CardContent>
+        </Card>
+
+        {/* Step 4: Summary */}
         {lines.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">3. Sumár</CardTitle>
+              <CardTitle className="text-base">4. Sumár</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between text-sm">

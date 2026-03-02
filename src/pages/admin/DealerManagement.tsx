@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -19,6 +19,7 @@ const GROUPS: DiscountGroup[] = ["K1", "K2", "K3", "K4"];
 export default function DealerManagement() {
   const { toast } = useToast();
   const [dealers, setDealers] = useState<Profile[]>([]);
+  const [pendingDealers, setPendingDealers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -40,8 +41,24 @@ export default function DealerManagement() {
       .from("profiles")
       .select("*")
       .order("company_name");
-    setDealers(data || []);
+    const all = data || [];
+    setDealers(all.filter((d) => d.approved));
+    setPendingDealers(all.filter((d) => !d.approved));
     setLoading(false);
+  }
+
+  async function approveDealer(dealerId: string) {
+    const { error } = await supabase
+      .from("profiles")
+      .update({ approved: true })
+      .eq("id", dealerId);
+
+    if (error) {
+      toast({ title: "Chyba", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Dealer schválený" });
+      loadDealers();
+    }
   }
 
   async function updateGroup(dealerId: string, newGroup: DiscountGroup) {
@@ -138,6 +155,31 @@ export default function DealerManagement() {
             </DialogContent>
           </Dialog>
         </div>
+
+        {pendingDealers.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Čakajúci na schválenie ({pendingDealers.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {pendingDealers.map((dealer) => (
+                <div key={dealer.id} className="flex items-center justify-between border-b pb-3 last:border-b-0">
+                  <div>
+                    <p className="font-medium text-sm">{dealer.company_name || "Bez názvu"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {dealer.ico && `IČO: ${dealer.ico}`}
+                      {dealer.dic && ` · DIČ: ${dealer.dic}`}
+                    </p>
+                  </div>
+                  <Button size="sm" onClick={() => approveDealer(dealer.id)}>
+                    <Check className="mr-1 h-4 w-4" />
+                    Schváliť
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
 
         {loading ? (
           <p className="text-muted-foreground">Načítavam...</p>

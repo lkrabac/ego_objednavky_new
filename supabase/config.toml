@@ -1,1 +1,4 @@
 project_id = "cbcyzuzjnmbdpuvalvry"
+
+[functions.register-dealer]
+verify_jwt = false

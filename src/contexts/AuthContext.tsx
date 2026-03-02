@@ -12,6 +12,7 @@ interface Profile {
   ico: string | null;
   dic: string | null;
   discount_group: DiscountGroup;
+  approved: boolean;
 }
 
 interface AuthContextType {

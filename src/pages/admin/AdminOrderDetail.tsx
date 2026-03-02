@@ -126,6 +126,15 @@ export default function AdminOrderDetail() {
           </Card>
         )}
 
+        {order.note && (
+          <Card>
+            <CardHeader><CardTitle className="text-base">Poznámka</CardTitle></CardHeader>
+            <CardContent>
+              <p className="text-sm whitespace-pre-wrap">{order.note}</p>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardHeader><CardTitle className="text-base">Položky</CardTitle></CardHeader>
           <CardContent>

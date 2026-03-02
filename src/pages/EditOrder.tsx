@@ -16,6 +16,7 @@ import {
   DEALER_EDITABLE_STATUSES,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
+import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
@@ -44,6 +45,7 @@ export default function EditOrder() {
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [note, setNote] = useState("");
   const vatRate = 20;
 
   useEffect(() => {
@@ -61,6 +63,7 @@ export default function EditOrder() {
       }
       setOrder(fetchedOrder);
       setPaymentTerms(fetchedOrder.payment_terms);
+      setNote(fetchedOrder.note || "");
       setProducts(prodRes.data || []);
       setDiscountRates(discRes.data || []);
 
@@ -165,7 +168,7 @@ export default function EditOrder() {
       const newStatus = submit && order.status === "draft" ? "prijate" : order.status;
       const { error: orderErr } = await supabase
         .from("orders")
-        .update({ payment_terms: paymentTerms, status: newStatus })
+        .update({ payment_terms: paymentTerms, status: newStatus, note: note || null })
         .eq("id", order.id);
       if (orderErr) throw orderErr;
 
@@ -328,11 +331,26 @@ export default function EditOrder() {
           </CardContent>
         </Card>
 
+        {/* Note */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">3. Poznámka k objednávke</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Textarea
+              placeholder="Voliteľná poznámka k objednávke..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+            />
+          </CardContent>
+        </Card>
+
         {/* Summary */}
         {lines.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">3. Sumár</CardTitle>
+              <CardTitle className="text-base">4. Sumár</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between text-sm">

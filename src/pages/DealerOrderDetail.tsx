@@ -125,6 +125,17 @@ export default function DealerOrderDetail() {
           </div>
         </div>
 
+        {order.note && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Poznámka</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm whitespace-pre-wrap">{order.note}</p>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Položky</CardTitle>
