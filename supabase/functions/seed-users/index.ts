@@ -18,16 +18,26 @@ serve(async (req) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
+    const results: any[] = [];
+
+    // Delete old users
+    const oldEmails = ["admin@ego.sk", "dealer1@ego.sk", "dealer2@ego.sk"];
+    const { data: allUsers } = await supabase.auth.admin.listUsers();
+    for (const oldEmail of oldEmails) {
+      const oldUser = allUsers?.users?.find((u: any) => u.email === oldEmail);
+      if (oldUser) {
+        await supabase.from("user_roles").delete().eq("user_id", oldUser.id);
+        await supabase.from("profiles").delete().eq("id", oldUser.id);
+        await supabase.auth.admin.deleteUser(oldUser.id);
+        results.push({ email: oldEmail, status: "deleted" });
+      }
+    }
+
     const users = [
-      { email: "admin@ego.sk", password: "admin123", role: "admin", company: "EGO Power+ Distribútor", group: "K1" },
-      { email: "dealer1@ego.sk", password: "dealer123", role: "dealer", company: "Záhradná Technika s.r.o.", group: "K1", ico: "12345678" },
-      { email: "dealer2@ego.sk", password: "dealer123", role: "dealer", company: "GreenPro Tools a.s.", group: "K3", ico: "87654321" },
+      { email: "egopower@egopower.sk", password: "t6yQz7pQn0QrWaKn3ZtxoIgz", role: "admin", company: "EGO Power+", group: "K1" },
     ];
 
-    const results = [];
-
     for (const u of users) {
-      // Check if user exists
       const { data: existingUsers } = await supabase.auth.admin.listUsers();
       const existing = existingUsers?.users?.find((eu: any) => eu.email === u.email);
       
@@ -50,19 +60,17 @@ serve(async (req) => {
         results.push({ email: u.email, status: "created" });
       }
 
-      // Upsert role
       await supabase.from("user_roles").upsert(
         { user_id: userId, role: u.role },
         { onConflict: "user_id,role" }
       );
 
-      // Update profile
       await supabase.from("profiles").upsert(
         {
           id: userId,
           company_name: u.company,
           discount_group: u.group,
-          ico: u.ico || null,
+          ico: null,
         },
         { onConflict: "id" }
       );
