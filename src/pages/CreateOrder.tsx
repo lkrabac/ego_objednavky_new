@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS } from "@/lib/constants";
+import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS, removeDiacritics } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
@@ -101,8 +101,8 @@ export default function CreateOrder() {
   const filteredProducts = products.filter(
     (p) =>
       !lines.find((l) => l.product.id === p.id) &&
-      (p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.sku.toLowerCase().includes(search.toLowerCase()))
+      (removeDiacritics(p.name).includes(removeDiacritics(search)) ||
+        removeDiacritics(p.sku).includes(removeDiacritics(search)))
   );
 
   const summary = lines.reduce(
