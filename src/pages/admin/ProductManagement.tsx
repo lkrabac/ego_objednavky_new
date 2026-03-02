@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { CATEGORY_LABELS, removeDiacritics } from "@/lib/constants";
+import { CATEGORY_LABELS, removeDiacritics, detectCategoryBySku } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 
@@ -31,6 +31,16 @@ export default function ProductManagement() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ProductCategory>("stroje");
   const [price, setPrice] = useState("");
+
+  // Auto-detect category when SKU or name changes
+  function handleSkuChange(val: string) {
+    setSku(val);
+    setCategory(detectCategoryBySku(val, name));
+  }
+  function handleNameChange(val: string) {
+    setName(val);
+    setCategory(detectCategoryBySku(sku, val));
+  }
 
   // Edit product form
   const [editProduct, setEditProduct] = useState<Product | null>(null);
@@ -205,8 +215,8 @@ export default function ProductManagement() {
               <DialogContent>
                 <DialogHeader><DialogTitle>Nový produkt</DialogTitle></DialogHeader>
                 <div className="space-y-3">
-                  <div><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} /></div>
-                  <div><Label>Názov</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+                  <div><Label>SKU</Label><Input value={sku} onChange={(e) => handleSkuChange(e.target.value)} /></div>
+                  <div><Label>Názov</Label><Input value={name} onChange={(e) => handleNameChange(e.target.value)} /></div>
                   <div>
                     <Label>Kategória</Label>
                     <Select value={category} onValueChange={(v) => setCategory(v as ProductCategory)}>

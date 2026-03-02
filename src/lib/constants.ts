@@ -65,3 +65,36 @@ export function calculatePrices(
 export function removeDiacritics(str: string): string {
   return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
+
+const SKU_CATEGORY_MAP: { prefixes: string[]; category: ProductCategory }[] = [
+  { prefixes: ["ZT", "TR"], category: "baterie_ridery_traktory" },
+  { prefixes: ["BA", "CH", "CHV", "CCH", "BH", "BHX", "CHX", "PGX", "HC"], category: "baterie_ridery_traktory" },
+];
+
+const PRISLUSENSTVO_KEYWORDS = [
+  "noz", "nôž", "žací", "zaci", "lišta", "lista", "lanko", "filter", "olej",
+  "koleso", "remen", "klin", "sviečka", "sviecka", "hadica", "tryska",
+  "náhradný", "nahradny", "diel", "sada", "adaptér", "adapter",
+];
+
+export function detectCategoryBySku(sku: string, name?: string): ProductCategory {
+  const skuUpper = sku.toUpperCase();
+  for (const mapping of SKU_CATEGORY_MAP) {
+    for (const prefix of mapping.prefixes) {
+      if (skuUpper.startsWith(prefix)) {
+        return mapping.category;
+      }
+    }
+  }
+  // Try name-based detection for prislusenstvo
+  if (name) {
+    const nameLower = removeDiacritics(name);
+    for (const kw of PRISLUSENSTVO_KEYWORDS) {
+      if (nameLower.includes(removeDiacritics(kw))) {
+        return "prislusenstvo";
+      }
+    }
+  }
+  // Default: stroje (nadstavce and everything else)
+  return "stroje";
+}

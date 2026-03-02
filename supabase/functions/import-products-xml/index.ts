@@ -7,7 +7,23 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const VALID_CATEGORIES = ["stroje", "baterie_ridery_traktory", "prislusenstvo"];
+const SKU_PREFIXES_BATERIE: string[] = ["ZT", "TR", "BA", "CH", "CHV", "CCH", "BH", "BHX", "CHX", "PGX", "HC"];
+const PRISLUSENSTVO_KEYWORDS = ["noz", "nôž", "žací", "zaci", "lista", "lišta", "lanko", "filter", "olej", "koleso", "remen", "klin", "sviecka", "sviečka", "hadica", "tryska", "nahradny", "náhradný", "diel", "sada", "adapter", "adaptér"];
+
+function detectCategory(sku: string, name: string): string {
+  const skuUpper = sku.toUpperCase();
+  // Sort prefixes by length descending so longer prefixes match first
+  const sorted = [...SKU_PREFIXES_BATERIE].sort((a, b) => b.length - a.length);
+  for (const prefix of sorted) {
+    if (skuUpper.startsWith(prefix)) return "baterie_ridery_traktory";
+  }
+  const nameLower = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  for (const kw of PRISLUSENSTVO_KEYWORDS) {
+    const kwNorm = kw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (nameLower.includes(kwNorm)) return "prislusenstvo";
+  }
+  return "stroje";
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -128,13 +144,7 @@ serve(async (req) => {
           continue;
         }
 
-        let category = default_category;
-        if (categorySelector) {
-          const catText = item.querySelector(categorySelector)?.textContent?.trim()?.toLowerCase();
-          if (catText && VALID_CATEGORIES.includes(catText)) {
-            category = catText;
-          }
-        }
+        const category = detectCategory(sku, name);
 
         const { data: existing } = await adminClient
           .from("products")
