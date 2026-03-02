@@ -14,6 +14,7 @@ import {
   PAYMENT_TERMS_LABELS,
   CATEGORY_LABELS,
   DEALER_EDITABLE_STATUSES,
+  removeDiacritics,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -144,8 +145,8 @@ export default function EditOrder() {
   const filteredProducts = products.filter(
     (p) =>
       !lines.find((l) => l.product.id === p.id) &&
-      (p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.sku.toLowerCase().includes(search.toLowerCase()))
+      (removeDiacritics(p.name).includes(removeDiacritics(search)) ||
+        removeDiacritics(p.sku).includes(removeDiacritics(search)))
   );
 
   const summary = lines.reduce(
