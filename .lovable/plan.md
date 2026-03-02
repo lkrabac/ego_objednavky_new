@@ -1,37 +1,92 @@
 
 
-# Oprava XML importu produktov
+# Poznámka k objednávke + Registrácia dealerov s admin schválením
 
-## Identifikované problémy
+## 1. Poznámka k objednávke
 
-1. **Neexistujúca metóda `getClaims()`** -- supabase-js nemá túto metódu. Treba použiť `getUser()` na overenie prihlásenia a získanie user ID.
+Tabuľka `orders` už má stĺpec `note` (text, nullable). Stačí pridať UI do formulárov.
 
-2. **XML parsované ako HTML** -- `DOMParser().parseFromString(xmlText, "text/html")` konvertuje všetky názvy elementov na malé písmená. Keď potom hľadáme `SHOPITEM`, `CODE`, `PRODUCTNAME` atď., nič sa nenájde. Riešenie: konvertovať názvy elementov na lowercase pred vyhľadávaním, keďže `deno_dom` nepodporuje `text/xml` MIME typ.
+### Zmeny:
+- **`src/pages/CreateOrder.tsx`** -- pridať textarea "Poznámka k objednávke" pred sumár, uložiť `note` pri insert
+- **`src/pages/EditOrder.tsx`** -- rovnaký textarea, načítať existujúcu poznámku, uložiť pri update
+- **`src/pages/DealerOrderDetail.tsx`** -- zobraziť poznámku ak existuje (readonly karta)
+- **`src/pages/admin/AdminOrderDetail.tsx`** -- zobraziť poznámku ak existuje
 
-3. **Neúplné CORS hlavičky** -- chýbajú hlavičky `x-supabase-client-platform`, `x-supabase-client-platform-version`, `x-supabase-client-runtime`, `x-supabase-client-runtime-version`, čo môže spôsobiť zlyhanie preflight requestu.
+---
 
-## Zmeny
+## 2. Registrácia dealerov s admin schválením
 
-### Oprava `supabase/functions/import-products-xml/index.ts`
+### Princíp
+- Na login stránke bude odkaz "Registrovať sa" vedúci na `/register`
+- Dealer vyplní: email, heslo, názov firmy, IČO, DIČ
+- Po registrácii sa vytvorí účet, ale s príznakom `approved = false` v `profiles`
+- Dealer uvidí stránku "Čaká sa na schválenie" a nemôže pristúpiť k objednávkam
+- Admin v Správe dealerov uvidí neschválených dealerov a môže ich schváliť (tlačidlo)
+- Po schválení dealer získa plný prístup
 
-- Nahradiť `getClaims()` za `getUser()` -- použiť `callerClient.auth.getUser()` na získanie user ID
-- Konvertovať všetky element selektory na lowercase pred `querySelectorAll` / `querySelector` (keďže HTML parser mení tagy na lowercase)
-- Aktualizovať CORS hlavičky na úplnú sadu
-- Pridať lepšie logovanie chýb (console.log) pre ľahšie debugovanie
+### Databázové zmeny
+- Pridať stĺpec `approved` (boolean, default false) do `profiles`
+- Pridať stĺpec `approved` do existujúcich profilov (UPDATE SET approved = true pre existujúcich)
 
-### Technické detaily
+### Nové/upravené súbory
 
+**`src/pages/Register.tsx`** -- nová stránka
+- Formulár: email, heslo, názov firmy, IČO (voliteľné), DIČ (voliteľné)
+- Po registrácii: zobrazí hlášku "Registrácia úspešná, čakajte na schválenie adminom"
+- Použije `supabase.auth.signUp()` na vytvorenie účtu
+- Profil sa automaticky vytvorí cez existujúci trigger `handle_new_user`
+- Po signup aktualizuje profil s company_name, ico, dic
+
+**Backend funkcia na priradenie role** -- nová edge funkcia `register-dealer/index.ts`
+- Signup cez frontend vytvorí usera, ale nepriradí rolu
+- Edge funkcia sa zavolá po signup: priradí rolu "dealer" do `user_roles` (s service role key, lebo RLS blokuje insert do user_roles)
+
+**`src/pages/Login.tsx`** -- pridať odkaz na registráciu
+
+**`src/contexts/AuthContext.tsx`** -- pridať `approved` do Profile interface a kontextu
+
+**`src/components/ProtectedRoute.tsx`** -- ak user nie je approved, presmeruj na `/pending-approval`
+
+**`src/pages/PendingApproval.tsx`** -- nová stránka "Vaša registrácia čaká na schválenie"
+
+**`src/pages/admin/DealerManagement.tsx`** -- sekcia "Čakajúci na schválenie" s tlačidlom "Schváliť"
+
+**`src/App.tsx`** -- pridať routes: `/register`, `/pending-approval`
+
+---
+
+## Technické detaily
+
+### Databázová migrácia
 ```text
-// Pred (nefunkčné):
-const { data: claimsData } = await callerClient.auth.getClaims(token);
-const callerId = claimsData.claims.sub;
-doc.querySelectorAll("SHOPITEM")  // nenájde nič v HTML parse móde
-
-// Po (opravené):
-const { data: { user } } = await callerClient.auth.getUser();
-const callerId = user.id;
-doc.querySelectorAll("shopitem")  // lowercase funguje s HTML parserom
+ALTER TABLE public.profiles ADD COLUMN approved boolean NOT NULL DEFAULT false;
+UPDATE public.profiles SET approved = true;  -- existujúci dealeri sú schválení
 ```
 
-Žiadne zmeny v databáze ani na frontende nie sú potrebné -- problém je výlučne v backend funkcii.
+### Edge funkcia register-dealer
+```text
+POST /register-dealer
+Body: { user_id, company_name, ico?, dic? }
+- Bez autorizácie (volaná hneď po signup)
+- Priradí rolu "dealer" do user_roles (service role key)
+- Aktualizuje profil: company_name, ico, dic, approved = false
+```
+
+### Tok registrácie
+```text
+1. Dealer vyplní formulár na /register
+2. Frontend zavolá supabase.auth.signUp()
+3. Frontend zavolá edge funkciu register-dealer (priradí rolu + profil)
+4. Dealer je presmerovaný na /pending-approval
+5. Admin v DealerManagement vidí neschválených, klikne "Schváliť"
+6. UPDATE profiles SET approved = true WHERE id = dealer_id
+7. Dealer sa prihlási a má plný prístup
+```
+
+### ProtectedRoute logika
+```text
+if (!user) -> /login
+if (user && !profile?.approved) -> /pending-approval
+if (requiredRole && role !== requiredRole) -> redirect podľa role
+```
 
