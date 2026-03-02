@@ -33,7 +33,7 @@ export default function ProductManagement() {
   // XML import form
   const [feedUrl, setFeedUrl] = useState("");
   const [itemElement, setItemElement] = useState("SHOPITEM");
-  const [skuElement, setSkuElement] = useState("CODE");
+  const [skuElement, setSkuElement] = useState("ITEM_ID");
   const [nameElement, setNameElement] = useState("PRODUCTNAME");
   const [priceElement, setPriceElement] = useState("PRICE_VAT");
   const [categoryElement, setCategoryElement] = useState("");
