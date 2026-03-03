@@ -121,7 +121,9 @@ export type Database = {
       }
       order_items: {
         Row: {
+          admin_note: string | null
           category_snapshot: Database["public"]["Enums"]["product_category"]
+          confirmed_quantity: number | null
           created_at: string
           discount_percent: number
           id: string
@@ -133,7 +135,9 @@ export type Database = {
           unit_price_with_vat: number
         }
         Insert: {
+          admin_note?: string | null
           category_snapshot: Database["public"]["Enums"]["product_category"]
+          confirmed_quantity?: number | null
           created_at?: string
           discount_percent?: number
           id?: string
@@ -145,7 +149,9 @@ export type Database = {
           unit_price_with_vat: number
         }
         Update: {
+          admin_note?: string | null
           category_snapshot?: Database["public"]["Enums"]["product_category"]
+          confirmed_quantity?: number | null
           created_at?: string
           discount_percent?: number
           id?: string
