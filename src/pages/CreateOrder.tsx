@@ -305,7 +305,7 @@ export default function CreateOrder() {
                       <div className="flex items-center gap-2">
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 ${stock.color}`} />
+                            <span className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 cursor-help ${stock.color}`} title={stock.label} />
                           </TooltipTrigger>
                           <TooltipContent side="top" className="max-w-[250px]">
                             <p className="text-xs">{stock.tooltip}</p>
@@ -342,7 +342,7 @@ export default function CreateOrder() {
                       <TooltipProvider delayDuration={200}>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span className={`inline-block h-3 w-3 rounded-full shrink-0 ${getStockStatus(line.product.sku).color}`} />
+                            <span className={`inline-block h-3 w-3 rounded-full shrink-0 cursor-help ring-2 ring-transparent hover:ring-muted-foreground/30 transition-all ${getStockStatus(line.product.sku).color}`} />
                           </TooltipTrigger>
                           <TooltipContent side="top" className="max-w-[250px]">
                             <p className="text-xs">{getStockStatus(line.product.sku).tooltip}</p>
