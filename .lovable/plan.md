@@ -1,53 +1,43 @@
 
 
-# Add Stock Status Indicators to Order Cart
+## Funkcia: Admin potvrdenie položiek objednávky
 
-## Overview
-Add a traffic-light indicator (green/yellow/red) to each product in the cart showing stock availability. This requires a database change (RLS policy) and UI updates.
+### Popis
+Keď admin mení stav objednávky na "Potvrdené", zobrazí sa mu rozhranie kde pri každej položke môže:
+- Potvrdiť položku (pošleme ju)
+- Odobrat položku alebo znížiť množstvo (napr. ak nie je skladom)
 
-## 1. Database: Allow dealers to read inventory
+Dealer potom v detaile svojej objednávky uvidí finálny stav -- čo bolo potvrdené a čo bolo odobraté.
 
-Currently `inventory_current` only has an admin SELECT policy. Dealers need read access to see stock levels.
+### Databázové zmeny
 
-**Migration:**
-```sql
-CREATE POLICY "Authenticated can read inventory"
-  ON public.inventory_current FOR SELECT
-  TO authenticated
-  USING (true);
-```
+1. **Pridať stĺpec `confirmed_quantity` do tabuľky `order_items`**:
+   - Typ: `integer`, nullable, default `null`
+   - `null` = ešte nepotvrdené, číslo = admin potvrdil toto množstvo (0 = odobraté)
 
-## 2. UI Changes in `src/pages/CreateOrder.tsx`
+2. **Pridať stĺpec `admin_note` do tabuľky `order_items`** (voliteľné):
+   - Typ: `text`, nullable -- admin môže napísať dôvod odobratia
 
-### Fetch inventory data
-- Add state: `inventoryMap` -- a `Record<string, number>` mapping SKU to quantity
-- In the existing `useEffect`, also fetch `inventory_current` (all rows, just `sku` and `quantity`)
-- Build the map for quick lookup
+### Frontend zmeny
 
-### Stock status logic
-Helper function to determine status from SKU:
-- **Green** (3+ quantity): In stock, ready to deliver
-- **Yellow** (1-2 quantity): Low stock -- show tooltip: "Nízky stav skladu. Objednávku je možné vytvoriť, ale dodanie nemusí byť okamžité. Kontaktujte nás pre overenie."
-- **Red** (0 or negative): Out of stock -- show tooltip: "Vypredané. Kontaktujte nás pre informácie o dostupnosti."
+#### `AdminOrderDetail.tsx`
+- Keď admin vyberie prechod na stav **"potvrdene"**, zobrazí sa špeciálny potvrzovací režim:
+  - Pri každej položke sa zobrazí input na `confirmed_quantity` (predvyplnený pôvodným množstvom)
+  - Tlačidlo na odobratie položky (nastaví confirmed_quantity na 0)
+  - Voliteľne pole na poznámku k položke
+- Tlačidlo "Potvrdiť objednávku" uloží `confirmed_quantity` pre všetky položky a zmení stav na "potvrdene"
+- Pre ostatné prechody stavov zostáva pôvodné správanie
 
-### Visual indicator
-For each cart line item, add a colored dot (circle) with a tooltip next to the product name:
-- Green dot: `bg-green-500`
-- Yellow dot: `bg-yellow-500`  
-- Red dot: `bg-red-500`
+#### `DealerOrderDetail.tsx`
+- Ak objednávka má stav "potvrdene" alebo ďalší a položky majú `confirmed_quantity`:
+  - Položky s `confirmed_quantity = 0` sa zobrazia prečiarknuté s textom "Odobraté"
+  - Položky so zníženým množstvom ukážu pôvodné aj potvrdené množstvo
+  - Sumy sa prepočítajú podľa potvrdených množstiev
+  - Vizuálne rozlíšenie (badge/farba) pre upravené položky
 
-Use the existing Tooltip component from `@/components/ui/tooltip`.
+### Technické detaily
 
-### Product search dropdown
-Also show the stock indicator in the search dropdown results so dealers can see availability before adding.
-
-## 3. Files to modify
-
-| File | Change |
-|------|--------|
-| Migration (new) | Add RLS policy for authenticated users to read `inventory_current` |
-| `src/pages/CreateOrder.tsx` | Fetch inventory, add stock indicators with tooltips to cart lines and search results |
-
-## 4. No blocking on out-of-stock
-Per the business rule mentioned in memory, dealers cannot add out-of-stock products. However, your request shows all 3 states in the cart. The indicators will be informational -- all products can still be added, but red items will show a warning message.
+- Migration: `ALTER TABLE order_items ADD COLUMN confirmed_quantity integer DEFAULT null; ALTER TABLE order_items ADD COLUMN admin_note text DEFAULT null;`
+- Potvrdenie sa robí cez batch update `order_items` + update `orders.status` v jednom flow
+- Totals v dealer view sa počítajú z `confirmed_quantity ?? quantity` (ak nie je potvrdené, použije sa pôvodné)
 
