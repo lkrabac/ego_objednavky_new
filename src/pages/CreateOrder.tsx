@@ -77,7 +77,7 @@ export default function CreateOrder() {
   function getStockStatus(sku: string) {
     const qty = inventoryMap[sku] ?? 0;
     if (qty >= 3) return { color: "bg-green-500", label: "Skladom", tooltip: "Skladom, pripravené na dodanie." } as const;
-    if (qty >= 1) return { color: "bg-yellow-500", label: "Vysoký dopyt", tooltip: "Produkt je skladom, no evidujeme zvýšený dopyt. Odporúčame objednať čo najskôr – dostupnosť sa môže rýchlo zmeniť." } as const;
+    if (qty >= 1) return { color: "bg-yellow-500", label: "Obmedzená dostupnosť", tooltip: "Produkt je možné objednať, ale jeho dostupnosť je obmedzená. Dodanie potvrdíme po spracovaní objednávky. Pre viac info nás kontaktujte." } as const;
     return { color: "bg-red-500", label: "Vypredané", tooltip: "Vypredané. Kontaktujte nás pre informácie o dostupnosti." } as const;
   }
 
@@ -282,7 +282,7 @@ export default function CreateOrder() {
             <p className="text-sm font-medium mb-2">Legenda dostupnosti skladu</p>
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-green-500" /> Skladom — pripravené na dodanie</span>
-              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-yellow-500" /> Vysoký dopyt — skladom, no odporúčame objednať čo najskôr</span>
+              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-yellow-500" /> Obmedzená dostupnosť — dodanie potvrdíme po spracovaní</span>
               <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" /> Vypredané — kontaktujte nás pre dostupnosť</span>
             </div>
           </CardContent>
