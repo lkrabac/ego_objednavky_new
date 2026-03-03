@@ -180,6 +180,10 @@ export default function EditOrder() {
 
   async function saveOrder(submit: boolean) {
     if (!user || !order || lines.length === 0) return;
+    if (deliveryAddresses.length > 0 && !selectedAddressId) {
+      toast({ title: "Vyberte dodacie miesto", variant: "destructive" });
+      return;
+    }
     setSaving(true);
 
     try {

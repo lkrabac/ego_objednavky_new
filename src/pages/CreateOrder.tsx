@@ -137,6 +137,10 @@ export default function CreateOrder() {
 
   async function saveOrder(submit: boolean) {
     if (!user || lines.length === 0) return;
+    if (deliveryAddresses.length > 0 && !selectedAddressId) {
+      toast({ title: "Vyberte dodacie miesto", variant: "destructive" });
+      return;
+    }
     setSaving(true);
 
     const selectedAddr = deliveryAddresses.find((a) => a.id === selectedAddressId);
