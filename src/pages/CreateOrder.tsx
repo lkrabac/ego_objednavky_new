@@ -25,6 +25,18 @@ interface OrderLine {
   discountPercent: number;
 }
 
+interface DeliveryAddress {
+  id: string;
+  label: string;
+  street: string;
+  city: string;
+  zip: string;
+  country: string;
+  contact_person: string | null;
+  phone: string | null;
+  is_default: boolean;
+}
+
 export default function CreateOrder() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
@@ -37,15 +49,22 @@ export default function CreateOrder() {
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState("");
+  const [deliveryAddresses, setDeliveryAddresses] = useState<DeliveryAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("");
   const vatRate = 20;
 
   useEffect(() => {
     Promise.all([
       supabase.from("products").select("*").eq("active", true).order("name"),
       supabase.from("discount_rates").select("*"),
-    ]).then(([prodRes, discRes]) => {
+      supabase.from("delivery_addresses").select("*").order("created_at"),
+    ]).then(([prodRes, discRes, addrRes]) => {
       setProducts(prodRes.data || []);
       setDiscountRates(discRes.data || []);
+      const addrs = (addrRes.data || []) as DeliveryAddress[];
+      setDeliveryAddresses(addrs);
+      const def = addrs.find((a) => a.is_default);
+      if (def) setSelectedAddressId(def.id);
     });
   }, []);
 
@@ -120,6 +139,19 @@ export default function CreateOrder() {
     if (!user || lines.length === 0) return;
     setSaving(true);
 
+    const selectedAddr = deliveryAddresses.find((a) => a.id === selectedAddressId);
+    const snapshot = selectedAddr
+      ? {
+          label: selectedAddr.label,
+          street: selectedAddr.street,
+          city: selectedAddr.city,
+          zip: selectedAddr.zip,
+          country: selectedAddr.country,
+          contact_person: selectedAddr.contact_person,
+          phone: selectedAddr.phone,
+        }
+      : null;
+
     try {
       const { data: order, error: orderErr } = await supabase
         .from("orders")
@@ -129,8 +161,10 @@ export default function CreateOrder() {
           payment_terms: paymentTerms,
           vat_rate: vatRate,
           note: note || null,
-          order_number: "", // trigger will generate
-        })
+          order_number: "",
+          delivery_address_id: selectedAddressId || null,
+          delivery_address_snapshot: snapshot,
+        } as any)
         .select()
         .single();
 
@@ -196,10 +230,33 @@ export default function CreateOrder() {
           </CardContent>
         </Card>
 
-        {/* Step 2: Products */}
+        {/* Step 2: Delivery address */}
+        {deliveryAddresses.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">2. Dodacie miesto</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Select value={selectedAddressId} onValueChange={setSelectedAddressId}>
+                <SelectTrigger className="w-full max-w-md">
+                  <SelectValue placeholder="Vyberte dodacie miesto..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {deliveryAddresses.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.label} — {a.street}, {a.zip} {a.city}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Step 3: Products */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">2. Produkty</CardTitle>
+            <CardTitle className="text-base">{deliveryAddresses.length > 0 ? "3" : "2"}. Produkty</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="relative">
@@ -281,7 +338,7 @@ export default function CreateOrder() {
         {/* Step 3: Note */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">3. Poznámka k objednávke</CardTitle>
+            <CardTitle className="text-base">{deliveryAddresses.length > 0 ? "4" : "3"}. Poznámka k objednávke</CardTitle>
           </CardHeader>
           <CardContent>
             <Textarea
@@ -297,7 +354,7 @@ export default function CreateOrder() {
         {lines.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">4. Sumár</CardTitle>
+              <CardTitle className="text-base">{deliveryAddresses.length > 0 ? "5" : "4"}. Sumár</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between text-sm">

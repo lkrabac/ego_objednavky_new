@@ -126,6 +126,28 @@ export default function AdminOrderDetail() {
           </Card>
         )}
 
+        {(order as any).delivery_address_snapshot && (
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm font-medium mb-1">Dodacie miesto</p>
+              {(() => {
+                const snap = (order as any).delivery_address_snapshot;
+                return (
+                  <div className="text-sm">
+                    <p>{snap.label}</p>
+                    <p className="text-muted-foreground">{snap.street}, {snap.zip} {snap.city}, {snap.country}</p>
+                    {(snap.contact_person || snap.phone) && (
+                      <p className="text-xs text-muted-foreground">
+                        {snap.contact_person}{snap.contact_person && snap.phone && " · "}{snap.phone}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+        )}
+
         {order.note && (
           <Card>
             <CardHeader><CardTitle className="text-base">Poznámka</CardTitle></CardHeader>

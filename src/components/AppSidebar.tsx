@@ -4,6 +4,7 @@ import {
   Users,
   Package,
   LogOut,
+  MapPin,
 } from "lucide-react";
 import logo from "@/assets/logo.svg";
 import { NavLink } from "@/components/NavLink";
@@ -26,6 +27,7 @@ import { Button } from "@/components/ui/button";
 const dealerItems = [
   { title: "Dashboard", url: "/dealer", icon: LayoutDashboard },
   { title: "Nová objednávka", url: "/dealer/orders/new", icon: ShoppingCart },
+  { title: "Dodacie miesta", url: "/dealer/addresses", icon: MapPin },
 ];
 
 const adminItems = [

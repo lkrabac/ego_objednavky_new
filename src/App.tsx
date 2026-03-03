@@ -12,6 +12,7 @@ import DealerDashboard from "@/pages/DealerDashboard";
 import CreateOrder from "@/pages/CreateOrder";
 import DealerOrderDetail from "@/pages/DealerOrderDetail";
 import EditOrder from "@/pages/EditOrder";
+import DealerAddresses from "@/pages/DealerAddresses";
 import AdminDashboard from "@/pages/admin/AdminDashboard";
 import AdminOrderDetail from "@/pages/admin/AdminOrderDetail";
 import DealerManagement from "@/pages/admin/DealerManagement";
@@ -46,6 +47,7 @@ const App = () => (
             <Route path="/dealer/orders/new" element={<ProtectedRoute requiredRole="dealer"><CreateOrder /></ProtectedRoute>} />
             <Route path="/dealer/orders/:id" element={<ProtectedRoute requiredRole="dealer"><DealerOrderDetail /></ProtectedRoute>} />
             <Route path="/dealer/orders/:id/edit" element={<ProtectedRoute requiredRole="dealer"><EditOrder /></ProtectedRoute>} />
+            <Route path="/dealer/addresses" element={<ProtectedRoute requiredRole="dealer"><DealerAddresses /></ProtectedRoute>} />
 
             {/* Admin routes */}
             <Route path="/admin" element={<ProtectedRoute requiredRole="admin"><AdminDashboard /></ProtectedRoute>} />
