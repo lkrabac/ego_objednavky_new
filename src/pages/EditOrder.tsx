@@ -143,7 +143,6 @@ export default function EditOrder() {
     if (existing) {
       const maxQty = inventoryMap[product.sku] ?? 0;
       if (existing.quantity >= maxQty) {
-        toast({ title: "Nedostatok na sklade", description: `Maximálne množstvo pre ${product.name} je ${maxQty} ks.`, variant: "destructive" });
         return;
       }
       setLines(lines.map((l) =>
@@ -177,7 +176,6 @@ export default function EditOrder() {
         if (newQty < 1) return l;
         const maxQty = inventoryMap[l.product.sku] ?? 0;
         if (delta > 0 && newQty > maxQty) {
-          toast({ title: "Nedostatok na sklade", description: `Maximálne množstvo pre ${l.product.name} je ${maxQty} ks.`, variant: "destructive" });
           return l;
         }
         return { ...l, quantity: newQty };
