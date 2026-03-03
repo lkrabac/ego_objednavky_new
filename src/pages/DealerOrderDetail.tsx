@@ -13,13 +13,14 @@ import {
   ORDER_STATUS_COLORS,
   PAYMENT_TERMS_LABELS,
   DEALER_EDITABLE_STATUSES,
-  STATUS_TRANSITIONS,
   calculatePrices,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 
 type Order = Database["public"]["Tables"]["orders"]["Row"];
 type OrderItem = Database["public"]["Tables"]["order_items"]["Row"];
+
+const CONFIRMED_STATUSES = ["potvrdene", "vybavovane", "pripravene_na_odoslanie", "odoslane"];
 
 export default function DealerOrderDetail() {
   const { id } = useParams<{ id: string }>();
@@ -86,10 +87,14 @@ export default function DealerOrderDetail() {
 
   const canEdit = DEALER_EDITABLE_STATUSES.includes(order.status);
   const vatRate = Number(order.vat_rate);
+  const showConfirmed = CONFIRMED_STATUSES.includes(order.status);
 
+  // Use confirmed_quantity for totals when available
   const totals = items.reduce(
     (acc, item) => {
-      const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, item.quantity);
+      const itemAny = item as any;
+      const qty = showConfirmed && itemAny.confirmed_quantity != null ? itemAny.confirmed_quantity : item.quantity;
+      const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, qty);
       return {
         withVat: acc.withVat + p.totalWithVat,
         withoutVat: acc.withoutVat + p.totalWithoutVat,
@@ -167,19 +172,52 @@ export default function DealerOrderDetail() {
           <CardContent>
             <div className="space-y-2">
               {items.map((item) => {
-                const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, item.quantity);
+                const itemAny = item as any;
+                const confirmedQty = itemAny.confirmed_quantity;
+                const isConfirmedOrder = showConfirmed && confirmedQty != null;
+                const isRemoved = isConfirmedOrder && confirmedQty === 0;
+                const isReduced = isConfirmedOrder && confirmedQty > 0 && confirmedQty < item.quantity;
+                const displayQty = isConfirmedOrder ? confirmedQty : item.quantity;
+                const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, displayQty);
+
                 return (
-                  <div key={item.id} className="flex items-center justify-between border-b pb-2 last:border-b-0 text-sm">
-                    <div>
-                      <p className="font-medium">{item.name_snapshot}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {item.sku_snapshot} · {item.quantity}× · Zľava {Number(item.discount_percent)}%
-                      </p>
+                  <div key={item.id} className={`flex flex-col border-b pb-2 last:border-b-0 text-sm ${isRemoved ? "opacity-50" : ""}`}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className={`font-medium ${isRemoved ? "line-through" : ""}`}>{item.name_snapshot}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {item.sku_snapshot} · {isReduced ? (
+                            <span>
+                              <span className="line-through">{item.quantity}×</span>{" "}
+                              <span className="font-medium text-foreground">{confirmedQty}×</span>
+                            </span>
+                          ) : (
+                            <span>{displayQty}×</span>
+                          )} · Zľava {Number(item.discount_percent)}%
+                        </p>
+                        {isRemoved && (
+                          <Badge variant="destructive" className="mt-1 text-xs">Odobraté</Badge>
+                        )}
+                        {isReduced && (
+                          <Badge variant="outline" className="mt-1 text-xs border-warning text-warning-foreground bg-warning/10">
+                            Množstvo znížené
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        {isRemoved ? (
+                          <p className="text-xs text-muted-foreground line-through">{calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, item.quantity).totalWithVat.toFixed(2)} €</p>
+                        ) : (
+                          <>
+                            <p className="font-medium">{p.totalWithVat.toFixed(2)} € s DPH</p>
+                            <p className="text-xs text-muted-foreground">{p.totalWithoutVat.toFixed(2)} € bez DPH</p>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="font-medium">{p.totalWithVat.toFixed(2)} € s DPH</p>
-                      <p className="text-xs text-muted-foreground">{p.totalWithoutVat.toFixed(2)} € bez DPH</p>
-                    </div>
+                    {isConfirmedOrder && itemAny.admin_note && (
+                      <p className="text-xs text-muted-foreground mt-1 italic">Poznámka: {itemAny.admin_note}</p>
+                    )}
                   </div>
                 );
               })}
