@@ -222,6 +222,35 @@ export default function CreateOrder() {
         changed_by: user.id,
       });
 
+      // Send email notification for submitted orders (fire-and-forget)
+      if (submit && profile) {
+        const notifyPayload = {
+          orderNumber: order.order_number,
+          companyName: profile.company_name,
+          paymentTerms: PAYMENT_TERMS_LABELS[paymentTerms],
+          vatRate,
+          note: note || null,
+          deliveryAddress: snapshot,
+          items: lines.map((l) => {
+            const p = calculatePrices(l.product.retail_price_with_vat, l.discountPercent, vatRate, l.quantity);
+            return {
+              sku: l.product.sku,
+              name: l.product.name,
+              quantity: l.quantity,
+              unitPriceWithVat: p.unitPriceWithVat,
+              discountPercent: l.discountPercent,
+              totalWithVat: p.totalWithVat,
+              totalWithoutVat: p.totalWithoutVat,
+            };
+          }),
+          totalWithVat: summary.totalWithVat,
+          totalWithoutVat: summary.totalWithoutVat,
+        };
+        supabase.functions.invoke("notify-new-order", { body: notifyPayload }).catch((err) =>
+          console.error("Email notification failed:", err)
+        );
+      }
+
       toast({
         title: submit ? "Objednávka odoslaná" : "Draft uložený",
         description: `Objednávka ${order.order_number}`,
