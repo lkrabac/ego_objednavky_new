@@ -80,6 +80,45 @@ export type Database = {
         }
         Relationships: []
       }
+      inventory_current: {
+        Row: {
+          quantity: number
+          sku: string
+          updated_at: string | null
+        }
+        Insert: {
+          quantity: number
+          sku: string
+          updated_at?: string | null
+        }
+        Update: {
+          quantity?: number
+          sku?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      inventory_history: {
+        Row: {
+          id: number
+          quantity: number
+          sku: string
+          synced_at: string | null
+        }
+        Insert: {
+          id?: never
+          quantity: number
+          sku: string
+          synced_at?: string | null
+        }
+        Update: {
+          id?: never
+          quantity?: number
+          sku?: string
+          synced_at?: string | null
+        }
+        Relationships: []
+      }
       order_items: {
         Row: {
           category_snapshot: Database["public"]["Enums"]["product_category"]
