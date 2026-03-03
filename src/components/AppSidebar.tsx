@@ -6,7 +6,7 @@ import {
   LogOut,
   MapPin,
 } from "lucide-react";
-import logo from "@/assets/logo.svg";
+import logo from "@/assets/logo-white.svg";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
 import {
