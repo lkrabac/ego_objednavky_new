@@ -61,7 +61,7 @@ export default function EditOrder() {
   const [note, setNote] = useState("");
   const [deliveryAddresses, setDeliveryAddresses] = useState<DeliveryAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
-  const vatRate = 20;
+  const vatRate = 23;
 
   useEffect(() => {
     if (!id) return;

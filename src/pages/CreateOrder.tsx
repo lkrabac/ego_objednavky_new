@@ -51,7 +51,7 @@ export default function CreateOrder() {
   const [note, setNote] = useState("");
   const [deliveryAddresses, setDeliveryAddresses] = useState<DeliveryAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
-  const vatRate = 20;
+  const vatRate = 23;
 
   useEffect(() => {
     Promise.all([

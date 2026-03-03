@@ -1,0 +1,1 @@
+ALTER TABLE public.orders ALTER COLUMN vat_rate SET DEFAULT 23.00;
