@@ -14,6 +14,7 @@ import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS, removeDiacritic
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
 type PaymentTerms = Database["public"]["Enums"]["payment_terms"];
@@ -51,6 +52,7 @@ export default function CreateOrder() {
   const [note, setNote] = useState("");
   const [deliveryAddresses, setDeliveryAddresses] = useState<DeliveryAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
+  const [inventoryMap, setInventoryMap] = useState<Record<string, number>>({});
   const vatRate = 23;
 
   useEffect(() => {
@@ -58,15 +60,26 @@ export default function CreateOrder() {
       supabase.from("products").select("*").eq("active", true).order("name"),
       supabase.from("discount_rates").select("*"),
       supabase.from("delivery_addresses").select("*").order("created_at"),
-    ]).then(([prodRes, discRes, addrRes]) => {
+      supabase.from("inventory_current").select("sku, quantity"),
+    ]).then(([prodRes, discRes, addrRes, invRes]) => {
       setProducts(prodRes.data || []);
       setDiscountRates(discRes.data || []);
       const addrs = (addrRes.data || []) as DeliveryAddress[];
       setDeliveryAddresses(addrs);
       const def = addrs.find((a) => a.is_default);
       if (def) setSelectedAddressId(def.id);
+      const map: Record<string, number> = {};
+      (invRes.data || []).forEach((row) => { map[row.sku] = row.quantity; });
+      setInventoryMap(map);
     });
   }, []);
+
+  function getStockStatus(sku: string) {
+    const qty = inventoryMap[sku] ?? 0;
+    if (qty >= 3) return { color: "bg-green-500", label: "Skladom", tooltip: "Skladom, pripravené na dodanie." } as const;
+    if (qty >= 1) return { color: "bg-yellow-500", label: "Nízky sklad", tooltip: "Nízky stav skladu. Objednávku je možné vytvoriť, ale dodanie nemusí byť okamžité. Kontaktujte nás pre overenie." } as const;
+    return { color: "bg-red-500", label: "Vypredané", tooltip: "Vypredané. Kontaktujte nás pre informácie o dostupnosti." } as const;
+  }
 
   function getDiscount(category: Product["category"]) {
     if (!profile) return 0;
@@ -280,22 +293,37 @@ export default function CreateOrder() {
 
             {search && filteredProducts.length > 0 && (
               <div className="border rounded-lg max-h-48 overflow-auto">
-                {filteredProducts.slice(0, 10).map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => addProduct(p)}
-                    className="w-full flex items-center justify-between p-2 hover:bg-muted/50 text-left text-sm border-b last:border-b-0"
-                  >
-                    <div>
-                      <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>{" "}
-                      <span>{p.name}</span>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xs text-muted-foreground">{CATEGORY_LABELS[p.category]}</div>
-                      <div className="font-medium">{p.retail_price_with_vat.toFixed(2)} € s DPH</div>
-                    </div>
-                  </button>
-                ))}
+                <TooltipProvider delayDuration={200}>
+                {filteredProducts.slice(0, 10).map((p) => {
+                  const stock = getStockStatus(p.sku);
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => addProduct(p)}
+                      className="w-full flex items-center justify-between p-2 hover:bg-muted/50 text-left text-sm border-b last:border-b-0"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 ${stock.color}`} />
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[250px]">
+                            <p className="text-xs">{stock.tooltip}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                        <div>
+                          <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>{" "}
+                          <span>{p.name}</span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs text-muted-foreground">{CATEGORY_LABELS[p.category]}</div>
+                        <div className="font-medium">{p.retail_price_with_vat.toFixed(2)} € s DPH</div>
+                      </div>
+                    </button>
+                  );
+                })}
+                </TooltipProvider>
               </div>
             )}
 
@@ -311,6 +339,16 @@ export default function CreateOrder() {
                   );
                   return (
                     <div key={line.product.id} className="flex items-center gap-3 rounded-lg border p-3">
+                      <TooltipProvider delayDuration={200}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className={`inline-block h-3 w-3 rounded-full shrink-0 ${getStockStatus(line.product.sku).color}`} />
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[250px]">
+                            <p className="text-xs">{getStockStatus(line.product.sku).tooltip}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm truncate">{line.product.name}</p>
                         <p className="text-xs text-muted-foreground">
