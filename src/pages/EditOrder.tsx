@@ -19,6 +19,7 @@ import {
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
 type PaymentTerms = Database["public"]["Enums"]["payment_terms"];
@@ -61,7 +62,19 @@ export default function EditOrder() {
   const [note, setNote] = useState("");
   const [deliveryAddresses, setDeliveryAddresses] = useState<DeliveryAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
+  const [inventoryMap, setInventoryMap] = useState<Record<string, number>>({});
   const vatRate = 23;
+
+  function getStockStatus(sku: string, orderedQty?: number) {
+    const available = inventoryMap[sku] ?? 0;
+    const qty = orderedQty !== undefined ? available - orderedQty : available;
+    const effectiveQty = orderedQty !== undefined ? qty : available;
+
+    if (orderedQty !== undefined && qty < 0) return { color: "bg-red-500", label: "Prekročený sklad", tooltip: "Objednávate viac kusov ako máme skladom. Znížte množstvo alebo nás kontaktujte." } as const;
+    if (effectiveQty >= 3) return { color: "bg-green-500", label: "Skladom", tooltip: "Skladom, pripravené na dodanie." } as const;
+    if (effectiveQty >= 1) return { color: "bg-yellow-500", label: "Obmedzená dostupnosť", tooltip: "Produkt je možné objednať, ale jeho dostupnosť je obmedzená. Dodanie potvrdíme po spracovaní objednávky. Pre viac info nás kontaktujte." } as const;
+    return { color: "bg-red-500", label: "Vypredané", tooltip: "Vypredané. Kontaktujte nás pre informácie o dostupnosti." } as const;
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -71,7 +84,8 @@ export default function EditOrder() {
       supabase.from("products").select("*").eq("active", true).order("name"),
       supabase.from("discount_rates").select("*"),
       supabase.from("delivery_addresses").select("*").order("created_at"),
-    ]).then(([orderRes, itemsRes, prodRes, discRes, addrRes]) => {
+      supabase.from("inventory_current").select("sku, quantity"),
+    ]).then(([orderRes, itemsRes, prodRes, discRes, addrRes, invRes]) => {
       const fetchedOrder = orderRes.data;
       if (!fetchedOrder || !DEALER_EDITABLE_STATUSES.includes(fetchedOrder.status)) {
         navigate(`/dealer/orders/${id}`, { replace: true });
@@ -85,6 +99,10 @@ export default function EditOrder() {
       const addrs = (addrRes.data || []) as DeliveryAddress[];
       setDeliveryAddresses(addrs);
       setSelectedAddressId((fetchedOrder as any).delivery_address_id || "");
+
+      const map: Record<string, number> = {};
+      (invRes.data || []).forEach((row) => { map[row.sku] = row.quantity; });
+      setInventoryMap(map);
 
       // Map existing items to lines
       const existingItems = itemsRes.data || [];
@@ -123,6 +141,11 @@ export default function EditOrder() {
   function addProduct(product: Product) {
     const existing = lines.find((l) => l.product.id === product.id);
     if (existing) {
+      const maxQty = inventoryMap[product.sku] ?? 0;
+      if (existing.quantity >= maxQty) {
+        toast({ title: "Nedostatok na sklade", description: `Maximálne množstvo pre ${product.name} je ${maxQty} ks.`, variant: "destructive" });
+        return;
+      }
       setLines(lines.map((l) =>
         l.product.id === product.id ? { ...l, quantity: l.quantity + 1 } : l
       ));
@@ -148,11 +171,17 @@ export default function EditOrder() {
 
   function updateQty(productId: string, delta: number) {
     setLines((prev) =>
-      prev.map((l) =>
-        l.product.id === productId
-          ? { ...l, quantity: Math.max(1, l.quantity + delta) }
-          : l
-      )
+      prev.map((l) => {
+        if (l.product.id !== productId) return l;
+        const newQty = l.quantity + delta;
+        if (newQty < 1) return l;
+        const maxQty = inventoryMap[l.product.sku] ?? 0;
+        if (delta > 0 && newQty > maxQty) {
+          toast({ title: "Nedostatok na sklade", description: `Maximálne množstvo pre ${l.product.name} je ${maxQty} ks.`, variant: "destructive" });
+          return l;
+        }
+        return { ...l, quantity: newQty };
+      })
     );
   }
 
@@ -319,6 +348,18 @@ export default function EditOrder() {
           </CardContent>
         </Card>
 
+        {/* Stock legend */}
+        <Card>
+          <CardContent className="py-4">
+            <p className="text-sm font-medium mb-2">Legenda dostupnosti skladu</p>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-green-500" /> Skladom — pripravené na dodanie</span>
+              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-yellow-500" /> Obmedzená dostupnosť — dodanie potvrdíme po spracovaní</span>
+              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" /> Vypredané — kontaktujte nás pre dostupnosť</span>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Products */}
         <Card>
           <CardHeader>
@@ -337,22 +378,37 @@ export default function EditOrder() {
 
             {search && filteredProducts.length > 0 && (
               <div className="border rounded-lg max-h-48 overflow-auto">
-                {filteredProducts.slice(0, 10).map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => addProduct(p)}
-                    className="w-full flex items-center justify-between p-2 hover:bg-muted/50 text-left text-sm border-b last:border-b-0"
-                  >
-                    <div>
-                      <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>{" "}
-                      <span>{p.name}</span>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xs text-muted-foreground">{CATEGORY_LABELS[p.category]}</div>
-                      <div className="font-medium">{p.retail_price_with_vat.toFixed(2)} € s DPH</div>
-                    </div>
-                  </button>
-                ))}
+                <TooltipProvider delayDuration={200}>
+                {filteredProducts.slice(0, 10).map((p) => {
+                  const stock = getStockStatus(p.sku);
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => addProduct(p)}
+                      className="w-full flex items-center justify-between p-2 hover:bg-muted/50 text-left text-sm border-b last:border-b-0"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 cursor-help ${stock.color}`} title={stock.label} />
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[250px]">
+                            <p className="text-xs">{stock.tooltip}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                        <div>
+                          <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>{" "}
+                          <span>{p.name}</span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs text-muted-foreground">{CATEGORY_LABELS[p.category]}</div>
+                        <div className="font-medium">{p.retail_price_with_vat.toFixed(2)} € s DPH</div>
+                      </div>
+                    </button>
+                  );
+                })}
+                </TooltipProvider>
               </div>
             )}
 
@@ -366,8 +422,19 @@ export default function EditOrder() {
                     vatRate,
                     line.quantity
                   );
+                  const stock = getStockStatus(line.product.sku, line.quantity);
                   return (
                     <div key={line.product.id} className="flex items-center gap-3 rounded-lg border p-3">
+                      <TooltipProvider delayDuration={200}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className={`inline-block h-3 w-3 rounded-full shrink-0 cursor-help ring-2 ring-transparent hover:ring-muted-foreground/30 transition-all ${stock.color}`} />
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-[250px]">
+                            <p className="text-xs">{stock.tooltip}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm truncate">{line.product.name}</p>
                         <p className="text-xs text-muted-foreground">

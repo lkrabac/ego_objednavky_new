@@ -74,10 +74,14 @@ export default function CreateOrder() {
     });
   }, []);
 
-  function getStockStatus(sku: string) {
-    const qty = inventoryMap[sku] ?? 0;
-    if (qty >= 3) return { color: "bg-green-500", label: "Skladom", tooltip: "Skladom, pripravené na dodanie." } as const;
-    if (qty >= 1) return { color: "bg-yellow-500", label: "Obmedzená dostupnosť", tooltip: "Produkt je možné objednať, ale jeho dostupnosť je obmedzená. Dodanie potvrdíme po spracovaní objednávky. Pre viac info nás kontaktujte." } as const;
+  function getStockStatus(sku: string, orderedQty?: number) {
+    const available = inventoryMap[sku] ?? 0;
+
+    if (orderedQty !== undefined && orderedQty > available) return { color: "bg-red-500", label: "Prekročený sklad", tooltip: "Objednávate viac kusov ako máme skladom. Znížte množstvo alebo nás kontaktujte." } as const;
+
+    const effectiveQty = orderedQty !== undefined ? available - orderedQty : available;
+    if (effectiveQty >= 3) return { color: "bg-green-500", label: "Skladom", tooltip: "Skladom, pripravené na dodanie." } as const;
+    if (effectiveQty >= 1) return { color: "bg-yellow-500", label: "Obmedzená dostupnosť", tooltip: "Produkt je možné objednať, ale jeho dostupnosť je obmedzená. Dodanie potvrdíme po spracovaní objednávky. Pre viac info nás kontaktujte." } as const;
     return { color: "bg-red-500", label: "Vypredané", tooltip: "Vypredané. Kontaktujte nás pre informácie o dostupnosti." } as const;
   }
 
@@ -93,6 +97,11 @@ export default function CreateOrder() {
   function addProduct(product: Product) {
     const existing = lines.find((l) => l.product.id === product.id);
     if (existing) {
+      const maxQty = inventoryMap[product.sku] ?? 0;
+      if (existing.quantity >= maxQty) {
+        toast({ title: "Nedostatok na sklade", description: `Maximálne množstvo pre ${product.name} je ${maxQty} ks.`, variant: "destructive" });
+        return;
+      }
       setLines(lines.map((l) =>
         l.product.id === product.id ? { ...l, quantity: l.quantity + 1 } : l
       ));
@@ -118,11 +127,17 @@ export default function CreateOrder() {
 
   function updateQty(productId: string, delta: number) {
     setLines((prev) =>
-      prev.map((l) =>
-        l.product.id === productId
-          ? { ...l, quantity: Math.max(1, l.quantity + delta) }
-          : l
-      )
+      prev.map((l) => {
+        if (l.product.id !== productId) return l;
+        const newQty = l.quantity + delta;
+        if (newQty < 1) return l;
+        const maxQty = inventoryMap[l.product.sku] ?? 0;
+        if (delta > 0 && newQty > maxQty) {
+          toast({ title: "Nedostatok na sklade", description: `Maximálne množstvo pre ${l.product.name} je ${maxQty} ks.`, variant: "destructive" });
+          return l;
+        }
+        return { ...l, quantity: newQty };
+      })
     );
   }
 
@@ -352,14 +367,19 @@ export default function CreateOrder() {
                   return (
                     <div key={line.product.id} className="flex items-center gap-3 rounded-lg border p-3">
                       <TooltipProvider delayDuration={200}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className={`inline-block h-3 w-3 rounded-full shrink-0 cursor-help ring-2 ring-transparent hover:ring-muted-foreground/30 transition-all ${getStockStatus(line.product.sku).color}`} />
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-[250px]">
-                            <p className="text-xs">{getStockStatus(line.product.sku).tooltip}</p>
-                          </TooltipContent>
-                        </Tooltip>
+                        {(() => {
+                          const stock = getStockStatus(line.product.sku, line.quantity);
+                          return (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className={`inline-block h-3 w-3 rounded-full shrink-0 cursor-help ring-2 ring-transparent hover:ring-muted-foreground/30 transition-all ${stock.color}`} />
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="max-w-[250px]">
+                                <p className="text-xs">{stock.tooltip}</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          );
+                        })()}
                       </TooltipProvider>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm truncate">{line.product.name}</p>
