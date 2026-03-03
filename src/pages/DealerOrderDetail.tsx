@@ -125,6 +125,30 @@ export default function DealerOrderDetail() {
           </div>
         </div>
 
+        {(order as any).delivery_address_snapshot && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Dodacie miesto</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const snap = (order as any).delivery_address_snapshot;
+                return (
+                  <div className="text-sm">
+                    <p className="font-medium">{snap.label}</p>
+                    <p className="text-muted-foreground">{snap.street}, {snap.zip} {snap.city}, {snap.country}</p>
+                    {(snap.contact_person || snap.phone) && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {snap.contact_person}{snap.contact_person && snap.phone && " · "}{snap.phone}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+        )}
+
         {order.note && (
           <Card>
             <CardHeader>

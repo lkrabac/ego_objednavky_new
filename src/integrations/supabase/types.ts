@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      delivery_addresses: {
+        Row: {
+          city: string
+          contact_person: string | null
+          country: string
+          created_at: string
+          dealer_id: string
+          id: string
+          is_default: boolean
+          label: string
+          phone: string | null
+          street: string
+          zip: string
+        }
+        Insert: {
+          city: string
+          contact_person?: string | null
+          country?: string
+          created_at?: string
+          dealer_id: string
+          id?: string
+          is_default?: boolean
+          label: string
+          phone?: string | null
+          street: string
+          zip: string
+        }
+        Update: {
+          city?: string
+          contact_person?: string | null
+          country?: string
+          created_at?: string
+          dealer_id?: string
+          id?: string
+          is_default?: boolean
+          label?: string
+          phone?: string | null
+          street?: string
+          zip?: string
+        }
+        Relationships: []
+      }
       discount_rates: {
         Row: {
           category: Database["public"]["Enums"]["product_category"]
@@ -131,6 +173,8 @@ export type Database = {
         Row: {
           created_at: string
           dealer_id: string
+          delivery_address_id: string | null
+          delivery_address_snapshot: Json | null
           id: string
           note: string | null
           order_number: string
@@ -142,6 +186,8 @@ export type Database = {
         Insert: {
           created_at?: string
           dealer_id: string
+          delivery_address_id?: string | null
+          delivery_address_snapshot?: Json | null
           id?: string
           note?: string | null
           order_number: string
@@ -153,6 +199,8 @@ export type Database = {
         Update: {
           created_at?: string
           dealer_id?: string
+          delivery_address_id?: string | null
+          delivery_address_snapshot?: Json | null
           id?: string
           note?: string | null
           order_number?: string
@@ -161,7 +209,15 @@ export type Database = {
           updated_at?: string
           vat_rate?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "orders_delivery_address_id_fkey"
+            columns: ["delivery_address_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_addresses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       products: {
         Row: {
