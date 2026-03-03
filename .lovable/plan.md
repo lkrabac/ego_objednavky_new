@@ -1,32 +1,27 @@
 
 
-## Email notifikácia pri novej objednávke (cez Resend)
+## Problém: Duplicitné číslo objednávky
 
-### Prečo nie Lovable auth emaily?
-Lovable email systém podporuje iba autentifikačné emaily (reset hesla, verifikácia). Transakčné/notifikačné emaily vyžadujú externú službu.
+### Príčina
+Funkcia `generate_order_number()` používa `MAX()` na zistenie posledného čísla objednávky. Toto nie je atomická operácia — ak sa dva requesty spracujú súčasne, oba dostanú rovnaké číslo. Navyše, aj pri sekvenčnom spracovaní môže dôjsť k race condition, pretože `MAX()` sa vyhodnotí pred commitom predchádzajúcej transakcie.
 
-### Prístup
-Použijeme **Resend** — jednoduchý email API s free tierom (100 emailov/deň).
-
-### Čo bude treba od používateľa
-1. Registrácia na [resend.com](https://resend.com)
-2. Vytvorenie API kľúča
-3. Zadanie ho ako secret `RESEND_API_KEY`
+### Riešenie
+Nahradiť `MAX()` prístup Postgres sekvenciou, ktorá je atomická a bezpečná pre súbežné operácie.
 
 ### Technické zmeny
 
-1. **Secret `RESEND_API_KEY`** — požiadame používateľa o zadanie
+**1. Migrácia — nová sekvencia + aktualizovaná funkcia**
 
-2. **Edge funkcia `notify-new-order/index.ts`**
-   - Prijme údaje objednávky (číslo, dealer info, položky, suma)
-   - Pošle email cez Resend API na 3 adresy: `lkrabac@vved.sk`, `info@egopower.sk`, `objednavky@egopower.sk`
-   - HTML email s prehľadom: číslo objednávky, firma dealera, zoznam položiek, celková suma, splatnosť, dodacia adresa
+- Vytvoriť sekvenciu `order_number_seq` (inicializovaná na aktuálne maximum)
+- Prepísať `generate_order_number()` aby používala `nextval('order_number_seq')` namiesto `MAX()`
+- Sekvencia zaručí unikátnosť aj pri súbežných insertoch
 
-3. **`supabase/config.toml`** — pridať `[functions.notify-new-order]` s `verify_jwt = false`
+Nová logika funkcie:
+```sql
+year_str := TO_CHAR(NOW(), 'YYYY');
+seq_num := nextval('order_number_seq');
+NEW.order_number := year_str || LPAD(seq_num::TEXT, 5, '0');
+```
 
-4. **`CreateOrder.tsx`** — po úspešnom odoslaní objednávky (status "prijate") zavolať `supabase.functions.invoke("notify-new-order")` s údajmi objednávky (fire-and-forget, neblokuje UX)
-
-### Obsah emailu
-- **Predmet:** `Nová objednávka #YYYYXXXXX od [Firma]`
-- **Telo:** číslo objednávky, firma dealera, zoznam položiek (SKU, názov, množstvo, cena), celková suma s/bez DPH, typ splatnosti, dodacia adresa
+Toto eliminuje race condition a zaručí unikátnosť čísiel objednávok.
 
