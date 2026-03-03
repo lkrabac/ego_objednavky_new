@@ -357,7 +357,13 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "dealer"
-      discount_group: "K1" | "K2" | "K3" | "K4"
+      discount_group:
+        | "K1"
+        | "K2"
+        | "K3"
+        | "K4"
+        | "DOVEZIEM_TO"
+        | "ANGLICKY_TRAVNIK"
       order_status:
         | "draft"
         | "prijate"
@@ -495,7 +501,14 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "dealer"],
-      discount_group: ["K1", "K2", "K3", "K4"],
+      discount_group: [
+        "K1",
+        "K2",
+        "K3",
+        "K4",
+        "DOVEZIEM_TO",
+        "ANGLICKY_TRAVNIK",
+      ],
       order_status: [
         "draft",
         "prijate",

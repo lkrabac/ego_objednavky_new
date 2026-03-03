@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import logo from "@/assets/logo-white.svg";
 import { NavLink } from "@/components/NavLink";
+import { DISCOUNT_GROUP_LABELS } from "@/lib/constants";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   Sidebar,
@@ -51,7 +52,7 @@ export function AppSidebar() {
         {!collapsed && profile && (
           <p className="mt-1 text-xs text-sidebar-foreground/60 truncate">
             {profile.company_name || "—"}
-            {role === "dealer" && ` · ${profile.discount_group}`}
+            {role === "dealer" && ` · ${DISCOUNT_GROUP_LABELS[profile.discount_group as keyof typeof DISCOUNT_GROUP_LABELS] || profile.discount_group}`}
           </p>
         )}
       </SidebarHeader>
