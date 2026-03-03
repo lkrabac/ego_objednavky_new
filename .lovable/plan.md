@@ -1,92 +1,68 @@
 
+# Dodacie miesta pre dealerov
 
-# Poznámka k objednávke + Registrácia dealerov s admin schválením
+## Prehľad
+Dealeri budú mať možnosť spravovať až 10 dodacích miest (adresy kam chcú doručiť tovar). Pri vytváraní objednávky si vyberú jedno z uložených dodacích miest.
 
-## 1. Poznámka k objednávke
+## Databáza
 
-Tabuľka `orders` už má stĺpec `note` (text, nullable). Stačí pridať UI do formulárov.
-
-### Zmeny:
-- **`src/pages/CreateOrder.tsx`** -- pridať textarea "Poznámka k objednávke" pred sumár, uložiť `note` pri insert
-- **`src/pages/EditOrder.tsx`** -- rovnaký textarea, načítať existujúcu poznámku, uložiť pri update
-- **`src/pages/DealerOrderDetail.tsx`** -- zobraziť poznámku ak existuje (readonly karta)
-- **`src/pages/admin/AdminOrderDetail.tsx`** -- zobraziť poznámku ak existuje
-
----
-
-## 2. Registrácia dealerov s admin schválením
-
-### Princíp
-- Na login stránke bude odkaz "Registrovať sa" vedúci na `/register`
-- Dealer vyplní: email, heslo, názov firmy, IČO, DIČ
-- Po registrácii sa vytvorí účet, ale s príznakom `approved = false` v `profiles`
-- Dealer uvidí stránku "Čaká sa na schválenie" a nemôže pristúpiť k objednávkam
-- Admin v Správe dealerov uvidí neschválených dealerov a môže ich schváliť (tlačidlo)
-- Po schválení dealer získa plný prístup
-
-### Databázové zmeny
-- Pridať stĺpec `approved` (boolean, default false) do `profiles`
-- Pridať stĺpec `approved` do existujúcich profilov (UPDATE SET approved = true pre existujúcich)
-
-### Nové/upravené súbory
-
-**`src/pages/Register.tsx`** -- nová stránka
-- Formulár: email, heslo, názov firmy, IČO (voliteľné), DIČ (voliteľné)
-- Po registrácii: zobrazí hlášku "Registrácia úspešná, čakajte na schválenie adminom"
-- Použije `supabase.auth.signUp()` na vytvorenie účtu
-- Profil sa automaticky vytvorí cez existujúci trigger `handle_new_user`
-- Po signup aktualizuje profil s company_name, ico, dic
-
-**Backend funkcia na priradenie role** -- nová edge funkcia `register-dealer/index.ts`
-- Signup cez frontend vytvorí usera, ale nepriradí rolu
-- Edge funkcia sa zavolá po signup: priradí rolu "dealer" do `user_roles` (s service role key, lebo RLS blokuje insert do user_roles)
-
-**`src/pages/Login.tsx`** -- pridať odkaz na registráciu
-
-**`src/contexts/AuthContext.tsx`** -- pridať `approved` do Profile interface a kontextu
-
-**`src/components/ProtectedRoute.tsx`** -- ak user nie je approved, presmeruj na `/pending-approval`
-
-**`src/pages/PendingApproval.tsx`** -- nová stránka "Vaša registrácia čaká na schválenie"
-
-**`src/pages/admin/DealerManagement.tsx`** -- sekcia "Čakajúci na schválenie" s tlačidlom "Schváliť"
-
-**`src/App.tsx`** -- pridať routes: `/register`, `/pending-approval`
-
----
-
-## Technické detaily
-
-### Databázová migrácia
+### Nová tabuľka `delivery_addresses`
 ```text
-ALTER TABLE public.profiles ADD COLUMN approved boolean NOT NULL DEFAULT false;
-UPDATE public.profiles SET approved = true;  -- existujúci dealeri sú schválení
+id          uuid  PK  default gen_random_uuid()
+dealer_id   uuid  NOT NULL  (references auth.users on delete cascade)
+label       text  NOT NULL  (napr. "Centrálny sklad", "Pobočka BA")
+street      text  NOT NULL
+city        text  NOT NULL
+zip         text  NOT NULL
+country     text  NOT NULL  default 'Slovensko'
+contact_person  text  (nullable)
+phone       text  (nullable)
+is_default  boolean  NOT NULL  default false
+created_at  timestamptz  NOT NULL  default now()
 ```
 
-### Edge funkcia register-dealer
-```text
-POST /register-dealer
-Body: { user_id, company_name, ico?, dic? }
-- Bez autorizácie (volaná hneď po signup)
-- Priradí rolu "dealer" do user_roles (service role key)
-- Aktualizuje profil: company_name, ico, dic, approved = false
-```
+### RLS politiky
+- Dealer moze SELECT, INSERT, UPDATE, DELETE len vlastne adresy (`dealer_id = auth.uid()`)
+- Admin moze SELECT vsetky (pre zobrazenie na objednavkach)
 
-### Tok registrácie
-```text
-1. Dealer vyplní formulár na /register
-2. Frontend zavolá supabase.auth.signUp()
-3. Frontend zavolá edge funkciu register-dealer (priradí rolu + profil)
-4. Dealer je presmerovaný na /pending-approval
-5. Admin v DealerManagement vidí neschválených, klikne "Schváliť"
-6. UPDATE profiles SET approved = true WHERE id = dealer_id
-7. Dealer sa prihlási a má plný prístup
-```
+### Validacny trigger
+- Pri INSERT skontroluje, ci dealer nema uz 10 adries. Ak ano, RAISE EXCEPTION.
 
-### ProtectedRoute logika
-```text
-if (!user) -> /login
-if (user && !profile?.approved) -> /pending-approval
-if (requiredRole && role !== requiredRole) -> redirect podľa role
-```
+### Zmena tabuľky `orders`
+- Pridanie stlpca `delivery_address_id uuid` (nullable, FK na `delivery_addresses`)
+- Pridanie stlpca `delivery_address_snapshot jsonb` (nullable) - ulozi snapshot adresy v momente objednania, aby sa nestrailo pri zmazani adresy
 
+## Frontend
+
+### 1. Nova stranka: Sprava dodacich miest (`/dealer/addresses`)
+- Zobrazenie zoznamu adries (max 10)
+- Formular na pridanie novej adresy (label, ulica, mesto, PSC, krajina, kontaktna osoba, telefon)
+- Moznost editovat a zmazat adresu
+- Moznost nastavit predvolenu adresu
+- Tlacidlo "Pridat adresu" sa zobrazi len ak ma menej ako 10
+
+### 2. Uprava CreateOrder a EditOrder
+- Novy krok medzi platobne podmienky a produkty: "Dodacie miesto"
+- Select s ulozenymi adresami dealera
+- Predvolena adresa bude automaticky vybrana
+- Pri ulozeni objednavky sa ulozi `delivery_address_id` aj `delivery_address_snapshot` (JSON so vsetkymi udajmi adresy)
+
+### 3. Uprava sidebar navigacie
+- Pridanie polozky "Dodacie miesta" do dealer menu
+
+### 4. Zobrazenie na detailoch objednavky
+- DealerOrderDetail a AdminOrderDetail zobrazia dodaciu adresu zo snapshotu
+
+## Technicke detaily
+
+### Subory na vytvorenie
+- `src/pages/DealerAddresses.tsx` - sprava dodacich miest
+
+### Subory na upravu
+- Migration SQL (nova tabulka, stlpce na orders, trigger, RLS)
+- `src/App.tsx` - nova route `/dealer/addresses`
+- `src/components/AppSidebar.tsx` - nova polozka v menu
+- `src/pages/CreateOrder.tsx` - pridanie kroku na vyber dodacej adresy
+- `src/pages/EditOrder.tsx` - pridanie kroku na vyber dodacej adresy
+- `src/pages/DealerOrderDetail.tsx` - zobrazenie dodacej adresy
+- `src/pages/admin/AdminOrderDetail.tsx` - zobrazenie dodacej adresy
