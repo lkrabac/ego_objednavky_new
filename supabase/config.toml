@@ -2,3 +2,6 @@ project_id = "cbcyzuzjnmbdpuvalvry"
 
 [functions.register-dealer]
 verify_jwt = false
+
+[functions.inventory-sync]
+verify_jwt = false
