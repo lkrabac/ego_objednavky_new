@@ -15,6 +15,7 @@ import {
   CATEGORY_LABELS,
   DEALER_EDITABLE_STATUSES,
   removeDiacritics,
+  DISCOUNT_GROUP_LABELS,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -312,7 +313,7 @@ export default function EditOrder() {
             </Select>
             {profile && (
               <p className="mt-2 text-xs text-muted-foreground">
-                Rabatová skupina: <strong>{profile.discount_group}</strong>
+                Rabatová skupina: <strong>{DISCOUNT_GROUP_LABELS[profile.discount_group as keyof typeof DISCOUNT_GROUP_LABELS] || profile.discount_group}</strong>
               </p>
             )}
           </CardContent>

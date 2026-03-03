@@ -14,7 +14,16 @@ import type { Database } from "@/integrations/supabase/types";
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type DiscountGroup = Database["public"]["Enums"]["discount_group"];
 
-const GROUPS: DiscountGroup[] = ["K1", "K2", "K3", "K4"];
+const GROUPS: DiscountGroup[] = ["K1", "K2", "K3", "K4", "DOVEZIEM_TO", "ANGLICKY_TRAVNIK"];
+
+const GROUP_LABELS: Record<DiscountGroup, string> = {
+  K1: "K1",
+  K2: "K2",
+  K3: "K3",
+  K4: "K4",
+  DOVEZIEM_TO: "DOVEZIEM.TO",
+  ANGLICKY_TRAVNIK: "Anglický Trávnik",
+};
 
 export default function DealerManagement() {
   const { toast } = useToast();
@@ -143,7 +152,7 @@ export default function DealerManagement() {
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {GROUPS.map((g) => (
-                        <SelectItem key={g} value={g}>{g}</SelectItem>
+                        <SelectItem key={g} value={g}>{GROUP_LABELS[g]}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -209,7 +218,7 @@ export default function DealerManagement() {
                     </SelectTrigger>
                     <SelectContent>
                       {GROUPS.map((g) => (
-                        <SelectItem key={g} value={g}>{g}</SelectItem>
+                        <SelectItem key={g} value={g}>{GROUP_LABELS[g]}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

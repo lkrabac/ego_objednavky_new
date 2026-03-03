@@ -34,6 +34,15 @@ export const CATEGORY_LABELS: Record<ProductCategory, string> = {
   prislusenstvo: "Príslušenstvo",
 };
 
+export const DISCOUNT_GROUP_LABELS: Record<DiscountGroup, string> = {
+  K1: "K1",
+  K2: "K2",
+  K3: "K3",
+  K4: "K4",
+  DOVEZIEM_TO: "DOVEZIEM.TO",
+  ANGLICKY_TRAVNIK: "Anglický Trávnik",
+};
+
 export const DEALER_EDITABLE_STATUSES: OrderStatus[] = ["draft", "prijate", "potvrdene"];
 
 export const STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {

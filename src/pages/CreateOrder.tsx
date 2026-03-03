@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS, removeDiacritics } from "@/lib/constants";
+import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS, removeDiacritics, DISCOUNT_GROUP_LABELS } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
@@ -254,7 +254,7 @@ export default function CreateOrder() {
             </Select>
             {profile && (
               <p className="mt-2 text-xs text-muted-foreground">
-                Rabatová skupina: <strong>{profile.discount_group}</strong>
+                Rabatová skupina: <strong>{DISCOUNT_GROUP_LABELS[profile.discount_group as keyof typeof DISCOUNT_GROUP_LABELS] || profile.discount_group}</strong>
               </p>
             )}
           </CardContent>
