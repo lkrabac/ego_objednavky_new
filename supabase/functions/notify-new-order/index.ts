@@ -10,6 +10,7 @@ const RECIPIENTS = [
   "lkrabac@vved.sk",
   "info@egopower.sk",
   "objednavky@egopower.sk",
+  "j.jelenikova@egopower.sk",
 ];
 
 interface OrderItem {
