@@ -137,7 +137,7 @@ export default function CreateOrder() {
 
   async function saveOrder(submit: boolean) {
     if (!user || lines.length === 0) return;
-    if (deliveryAddresses.length > 0 && !selectedAddressId) {
+    if (!selectedAddressId) {
       toast({ title: "Vyberte dodacie miesto", variant: "destructive" });
       return;
     }
@@ -235,12 +235,12 @@ export default function CreateOrder() {
         </Card>
 
         {/* Step 2: Delivery address */}
-        {deliveryAddresses.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">2. Dodacie miesto</CardTitle>
-            </CardHeader>
-            <CardContent>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">2. Dodacie miesto</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {deliveryAddresses.length > 0 ? (
               <Select value={selectedAddressId} onValueChange={setSelectedAddressId}>
                 <SelectTrigger className="w-full max-w-md">
                   <SelectValue placeholder="Vyberte dodacie miesto..." />
@@ -253,14 +253,19 @@ export default function CreateOrder() {
                   ))}
                 </SelectContent>
               </Select>
-            </CardContent>
-          </Card>
-        )}
+            ) : (
+              <div className="text-sm text-destructive">
+                Nemáte žiadne dodacie miesto.{" "}
+                <a href="/dealer/addresses" className="underline font-medium">Pridajte aspoň jedno</a> pred vytvorením objednávky.
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Step 3: Products */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{deliveryAddresses.length > 0 ? "3" : "2"}. Produkty</CardTitle>
+            <CardTitle className="text-base">3. Produkty</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="relative">
@@ -342,7 +347,7 @@ export default function CreateOrder() {
         {/* Step 3: Note */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{deliveryAddresses.length > 0 ? "4" : "3"}. Poznámka k objednávke</CardTitle>
+            <CardTitle className="text-base">4. Poznámka k objednávke</CardTitle>
           </CardHeader>
           <CardContent>
             <Textarea
@@ -358,7 +363,7 @@ export default function CreateOrder() {
         {lines.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">{deliveryAddresses.length > 0 ? "5" : "4"}. Sumár</CardTitle>
+              <CardTitle className="text-base">5. Sumár</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between text-sm">
