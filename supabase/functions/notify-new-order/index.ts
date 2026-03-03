@@ -113,7 +113,7 @@ serve(async (req) => {
         Authorization: `Bearer ${RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        from: "EGO Power+ Objednávky <onboarding@resend.dev>",
+        from: "EGO Power+ Objednávky <objednavky@egopower.sk>",
         to: RECIPIENTS,
         subject: `Nová objednávka #${payload.orderNumber} od ${payload.companyName}`,
         html,
