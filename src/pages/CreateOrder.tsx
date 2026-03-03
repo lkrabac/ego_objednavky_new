@@ -276,6 +276,18 @@ export default function CreateOrder() {
         </Card>
 
         {/* Step 3: Products */}
+        {/* Stock legend */}
+        <Card>
+          <CardContent className="py-4">
+            <p className="text-sm font-medium mb-2">Legenda dostupnosti skladu</p>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-green-500" /> Skladom — pripravené na dodanie</span>
+              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-yellow-500" /> Nízky sklad — dodanie nemusí byť okamžité</span>
+              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" /> Vypredané — kontaktujte nás pre dostupnosť</span>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle className="text-base">3. Produkty</CardTitle>
