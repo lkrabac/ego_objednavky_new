@@ -1,43 +1,32 @@
 
 
-## Funkcia: Admin potvrdenie položiek objednávky
+## Email notifikácia pri novej objednávke (cez Resend)
 
-### Popis
-Keď admin mení stav objednávky na "Potvrdené", zobrazí sa mu rozhranie kde pri každej položke môže:
-- Potvrdiť položku (pošleme ju)
-- Odobrat položku alebo znížiť množstvo (napr. ak nie je skladom)
+### Prečo nie Lovable auth emaily?
+Lovable email systém podporuje iba autentifikačné emaily (reset hesla, verifikácia). Transakčné/notifikačné emaily vyžadujú externú službu.
 
-Dealer potom v detaile svojej objednávky uvidí finálny stav -- čo bolo potvrdené a čo bolo odobraté.
+### Prístup
+Použijeme **Resend** — jednoduchý email API s free tierom (100 emailov/deň).
 
-### Databázové zmeny
+### Čo bude treba od používateľa
+1. Registrácia na [resend.com](https://resend.com)
+2. Vytvorenie API kľúča
+3. Zadanie ho ako secret `RESEND_API_KEY`
 
-1. **Pridať stĺpec `confirmed_quantity` do tabuľky `order_items`**:
-   - Typ: `integer`, nullable, default `null`
-   - `null` = ešte nepotvrdené, číslo = admin potvrdil toto množstvo (0 = odobraté)
+### Technické zmeny
 
-2. **Pridať stĺpec `admin_note` do tabuľky `order_items`** (voliteľné):
-   - Typ: `text`, nullable -- admin môže napísať dôvod odobratia
+1. **Secret `RESEND_API_KEY`** — požiadame používateľa o zadanie
 
-### Frontend zmeny
+2. **Edge funkcia `notify-new-order/index.ts`**
+   - Prijme údaje objednávky (číslo, dealer info, položky, suma)
+   - Pošle email cez Resend API na 3 adresy: `lkrabac@vved.sk`, `info@egopower.sk`, `objednavky@egopower.sk`
+   - HTML email s prehľadom: číslo objednávky, firma dealera, zoznam položiek, celková suma, splatnosť, dodacia adresa
 
-#### `AdminOrderDetail.tsx`
-- Keď admin vyberie prechod na stav **"potvrdene"**, zobrazí sa špeciálny potvrzovací režim:
-  - Pri každej položke sa zobrazí input na `confirmed_quantity` (predvyplnený pôvodným množstvom)
-  - Tlačidlo na odobratie položky (nastaví confirmed_quantity na 0)
-  - Voliteľne pole na poznámku k položke
-- Tlačidlo "Potvrdiť objednávku" uloží `confirmed_quantity` pre všetky položky a zmení stav na "potvrdene"
-- Pre ostatné prechody stavov zostáva pôvodné správanie
+3. **`supabase/config.toml`** — pridať `[functions.notify-new-order]` s `verify_jwt = false`
 
-#### `DealerOrderDetail.tsx`
-- Ak objednávka má stav "potvrdene" alebo ďalší a položky majú `confirmed_quantity`:
-  - Položky s `confirmed_quantity = 0` sa zobrazia prečiarknuté s textom "Odobraté"
-  - Položky so zníženým množstvom ukážu pôvodné aj potvrdené množstvo
-  - Sumy sa prepočítajú podľa potvrdených množstiev
-  - Vizuálne rozlíšenie (badge/farba) pre upravené položky
+4. **`CreateOrder.tsx`** — po úspešnom odoslaní objednávky (status "prijate") zavolať `supabase.functions.invoke("notify-new-order")` s údajmi objednávky (fire-and-forget, neblokuje UX)
 
-### Technické detaily
-
-- Migration: `ALTER TABLE order_items ADD COLUMN confirmed_quantity integer DEFAULT null; ALTER TABLE order_items ADD COLUMN admin_note text DEFAULT null;`
-- Potvrdenie sa robí cez batch update `order_items` + update `orders.status` v jednom flow
-- Totals v dealer view sa počítajú z `confirmed_quantity ?? quantity` (ak nie je potvrdené, použije sa pôvodné)
+### Obsah emailu
+- **Predmet:** `Nová objednávka #YYYYXXXXX od [Firma]`
+- **Telo:** číslo objednávky, firma dealera, zoznam položiek (SKU, názov, množstvo, cena), celková suma s/bez DPH, typ splatnosti, dodacia adresa
 
