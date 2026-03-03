@@ -4,6 +4,8 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap");
+
 @layer base {
   :root {
     --background: 210 20% 98%;
@@ -15,7 +17,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 220 20% 10%;
 
-    --primary: 142 60% 38%;
+    --primary: 86 72% 43%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 210 16% 93%;
@@ -51,6 +53,7 @@
     --sidebar-accent-foreground: 210 16% 92%;
     --sidebar-border: 220 18% 18%;
     --sidebar-ring: 142 60% 48%;
+    --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji;
   }
 
   .dark {
@@ -90,6 +93,7 @@
     --sidebar-accent-foreground: 210 16% 92%;
     --sidebar-border: 220 18% 14%;
     --sidebar-ring: 142 60% 48%;
+    --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji;
   }
 }
 
