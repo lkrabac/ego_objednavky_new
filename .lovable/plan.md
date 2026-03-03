@@ -1,103 +1,53 @@
 
 
-# Inventory Sync Endpoint
+# Add Stock Status Indicators to Order Cart
 
 ## Overview
-Create a secure backend endpoint that accepts inventory data from your Python script and stores it in the database. The endpoint will be protected by a secret token header.
+Add a traffic-light indicator (green/yellow/red) to each product in the cart showing stock availability. This requires a database change (RLS policy) and UI updates.
 
-## What will be created
+## 1. Database: Allow dealers to read inventory
 
-### 1. Database Tables
-Two new tables:
-- **inventory_current** -- stores the latest quantity per SKU (primary key on SKU, upserted on each sync)
-- **inventory_history** -- append-only log of every sync event for auditing
+Currently `inventory_current` only has an admin SELECT policy. Dealers need read access to see stock levels.
 
-RLS will be enabled on both tables. Policies will allow admins to read data (for potential dashboard use) but no public access. The edge function uses the service role key which bypasses RLS.
-
-### 2. Backend Function: `inventory-sync`
-A server-side function that:
-- Accepts POST requests with JSON body `{ "inventory": { "SKU": quantity, ... } }`
-- Validates the `x-sync-secret` header against a stored secret (`INVENTORY_SYNC_SECRET`)
-- Uses the service role key to upsert each SKU into `inventory_current` and insert into `inventory_history`
-- Returns `{ "success": true, "updated": N }`
-- Rejects unauthorized or malformed requests
-
-### 3. Secret Configuration
-You will be asked to set one secret:
-- **INVENTORY_SYNC_SECRET** -- a token your Python script sends in the `x-sync-secret` header
-
-### 4. Config Update
-Add `verify_jwt = false` for the function in `supabase/config.toml` since this is a machine-to-machine endpoint authenticated via custom header, not a user JWT.
-
-## How your Python script will call it
-
-```python
-import requests
-
-url = "https://cbcyzuzjnmbdpuvalvry.supabase.co/functions/v1/inventory-sync"
-headers = {
-    "Content-Type": "application/json",
-    "x-sync-secret": "YOUR_SECRET_VALUE"
-}
-data = {
-    "inventory": {
-        "LM1910E": 5,
-        "LM1912E": 3,
-        "ST1610E-T": 7
-    }
-}
-response = requests.post(url, json=data, headers=headers)
-print(response.json())
-```
-
-## Technical Details
-
-### Database migration SQL
+**Migration:**
 ```sql
-CREATE TABLE IF NOT EXISTS public.inventory_current (
-  sku text PRIMARY KEY,
-  quantity integer NOT NULL,
-  updated_at timestamptz DEFAULT now()
-);
-
-ALTER TABLE public.inventory_current ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "Admins can read inventory"
+CREATE POLICY "Authenticated can read inventory"
   ON public.inventory_current FOR SELECT
   TO authenticated
-  USING (public.has_role(auth.uid(), 'admin'));
-
-CREATE TABLE IF NOT EXISTS public.inventory_history (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  sku text NOT NULL,
-  quantity integer NOT NULL,
-  synced_at timestamptz DEFAULT now()
-);
-
-ALTER TABLE public.inventory_history ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "Admins can read inventory history"
-  ON public.inventory_history FOR SELECT
-  TO authenticated
-  USING (public.has_role(auth.uid(), 'admin'));
+  USING (true);
 ```
 
-### Edge function: `supabase/functions/inventory-sync/index.ts`
-- Validates `x-sync-secret` header against `INVENTORY_SYNC_SECRET` env var
-- Parses JSON body, validates structure
-- Uses service role client to upsert `inventory_current` and insert `inventory_history` in bulk
-- Returns success response with count of updated SKUs
+## 2. UI Changes in `src/pages/CreateOrder.tsx`
 
-### Config: `supabase/config.toml`
-Add:
-```toml
-[functions.inventory-sync]
-verify_jwt = false
-```
+### Fetch inventory data
+- Add state: `inventoryMap` -- a `Record<string, number>` mapping SKU to quantity
+- In the existing `useEffect`, also fetch `inventory_current` (all rows, just `sku` and `quantity`)
+- Build the map for quick lookup
 
-## Steps
-1. Create database migration (2 tables + RLS policies)
-2. Ask you to set the `INVENTORY_SYNC_SECRET` secret
-3. Create the edge function
-4. Update config.toml
+### Stock status logic
+Helper function to determine status from SKU:
+- **Green** (3+ quantity): In stock, ready to deliver
+- **Yellow** (1-2 quantity): Low stock -- show tooltip: "Nízky stav skladu. Objednávku je možné vytvoriť, ale dodanie nemusí byť okamžité. Kontaktujte nás pre overenie."
+- **Red** (0 or negative): Out of stock -- show tooltip: "Vypredané. Kontaktujte nás pre informácie o dostupnosti."
+
+### Visual indicator
+For each cart line item, add a colored dot (circle) with a tooltip next to the product name:
+- Green dot: `bg-green-500`
+- Yellow dot: `bg-yellow-500`  
+- Red dot: `bg-red-500`
+
+Use the existing Tooltip component from `@/components/ui/tooltip`.
+
+### Product search dropdown
+Also show the stock indicator in the search dropdown results so dealers can see availability before adding.
+
+## 3. Files to modify
+
+| File | Change |
+|------|--------|
+| Migration (new) | Add RLS policy for authenticated users to read `inventory_current` |
+| `src/pages/CreateOrder.tsx` | Fetch inventory, add stock indicators with tooltips to cart lines and search results |
+
+## 4. No blocking on out-of-stock
+Per the business rule mentioned in memory, dealers cannot add out-of-stock products. However, your request shows all 3 states in the cart. The indicators will be informational -- all products can still be added, but red items will show a warning message.
 
