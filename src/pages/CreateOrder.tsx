@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
@@ -256,7 +256,7 @@ export default function CreateOrder() {
             ) : (
               <div className="text-sm text-destructive">
                 Nemáte žiadne dodacie miesto.{" "}
-                <a href="/dealer/addresses" className="underline font-medium">Pridajte aspoň jedno</a> pred vytvorením objednávky.
+                <Link to="/dealer/addresses" className="underline font-medium">Pridajte aspoň jedno</Link> pred vytvorením objednávky.
               </div>
             )}
           </CardContent>
