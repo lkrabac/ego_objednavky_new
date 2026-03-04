@@ -39,6 +39,10 @@ Deno.serve(async (req) => {
       );
     }
 
+    // Get user email from auth
+    const { data: authUser } = await adminClient.auth.admin.getUserById(user_id);
+    const userEmail = authUser?.user?.email || null;
+
     // Update profile with company info (approved stays false by default)
     const { error: profileErr } = await adminClient
       .from("profiles")
@@ -47,6 +51,7 @@ Deno.serve(async (req) => {
         ico: ico || null,
         dic: dic || null,
         approved: false,
+        email: userEmail,
       })
       .eq("id", user_id);
 

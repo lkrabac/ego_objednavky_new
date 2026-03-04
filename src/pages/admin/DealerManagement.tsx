@@ -175,6 +175,7 @@ export default function DealerManagement() {
                 <div key={dealer.id} className="flex items-center justify-between border-b pb-3 last:border-b-0">
                   <div>
                     <p className="font-medium text-sm">{dealer.company_name || "Bez názvu"}</p>
+                    {dealer.email && <p className="text-xs text-muted-foreground">{dealer.email}</p>}
                     <p className="text-xs text-muted-foreground">
                       {dealer.ico && `IČO: ${dealer.ico}`}
                       {dealer.dic && ` · DIČ: ${dealer.dic}`}
@@ -204,6 +205,7 @@ export default function DealerManagement() {
                 <div key={dealer.id} className="flex items-center justify-between border-b pb-3 last:border-b-0">
                   <div>
                     <p className="font-medium text-sm">{dealer.company_name || "Bez názvu"}</p>
+                    {dealer.email && <p className="text-xs text-muted-foreground">{dealer.email}</p>}
                     <p className="text-xs text-muted-foreground">
                       {dealer.ico && `IČO: ${dealer.ico}`}
                       {dealer.dic && ` · DIČ: ${dealer.dic}`}
