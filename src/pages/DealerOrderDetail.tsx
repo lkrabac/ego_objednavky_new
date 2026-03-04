@@ -103,6 +103,8 @@ export default function DealerOrderDetail() {
     { withVat: 0, withoutVat: 0 }
   );
 
+  const invoiceUrl = (order as any).invoice_url;
+
   return (
     <AppLayout title={`Objednávka ${order.order_number}`}>
       <div className="max-w-4xl space-y-4">
@@ -116,6 +118,13 @@ export default function DealerOrderDetail() {
             </span>
           </div>
           <div className="flex gap-2">
+            {showConfirmed && invoiceUrl && (
+              <Button variant="outline" asChild>
+                <a href={invoiceUrl} target="_blank" rel="noopener noreferrer">
+                  📄 Stiahnuť faktúru
+                </a>
+              </Button>
+            )}
             {canEdit && (
               <Button variant="outline" onClick={() => navigate(`/dealer/orders/${order.id}/edit`)}>
                 Editovať objednávku
