@@ -79,9 +79,8 @@ export default function CreateOrder() {
 
     if (orderedQty !== undefined && orderedQty > available) return { color: "bg-red-500", label: "Prekročený sklad", tooltip: "Objednávate viac kusov ako máme skladom. Znížte množstvo alebo nás kontaktujte." } as const;
 
-    const effectiveQty = orderedQty !== undefined ? available - orderedQty : available;
-    if (effectiveQty >= 3) return { color: "bg-green-500", label: "Skladom", tooltip: "Skladom, pripravené na dodanie." } as const;
-    if (effectiveQty >= 1) return { color: "bg-yellow-500", label: "Obmedzená dostupnosť", tooltip: "Produkt je možné objednať, ale jeho dostupnosť je obmedzená. Dodanie potvrdíme po spracovaní objednávky. Pre viac info nás kontaktujte." } as const;
+    if (available >= 3) return { color: "bg-green-500", label: "Skladom", tooltip: "Skladom, pripravené na dodanie." } as const;
+    if (available >= 1) return { color: "bg-yellow-500", label: "Obmedzená dostupnosť", tooltip: "Produkt je možné objednať, ale jeho dostupnosť je obmedzená. Dodanie potvrdíme po spracovaní objednávky. Pre viac info nás kontaktujte." } as const;
     return { color: "bg-red-500", label: "Vypredané", tooltip: "Vypredané. Kontaktujte nás pre informácie o dostupnosti." } as const;
   }
 
