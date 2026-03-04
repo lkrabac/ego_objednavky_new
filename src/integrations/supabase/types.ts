@@ -304,6 +304,7 @@ export type Database = {
           created_at: string
           dic: string | null
           discount_group: Database["public"]["Enums"]["discount_group"]
+          email: string | null
           ico: string | null
           id: string
           updated_at: string
@@ -314,6 +315,7 @@ export type Database = {
           created_at?: string
           dic?: string | null
           discount_group?: Database["public"]["Enums"]["discount_group"]
+          email?: string | null
           ico?: string | null
           id: string
           updated_at?: string
@@ -324,6 +326,7 @@ export type Database = {
           created_at?: string
           dic?: string | null
           discount_group?: Database["public"]["Enums"]["discount_group"]
+          email?: string | null
           ico?: string | null
           id?: string
           updated_at?: string

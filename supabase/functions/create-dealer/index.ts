@@ -97,6 +97,7 @@ serve(async (req) => {
         discount_group,
         ico: ico || null,
         dic: dic || null,
+        email,
       },
       { onConflict: "id" }
     );
