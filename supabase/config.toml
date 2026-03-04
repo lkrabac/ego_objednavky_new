@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.inventory-sync]
 verify_jwt = false
+
+[functions.notify-new-order]
+verify_jwt = false
