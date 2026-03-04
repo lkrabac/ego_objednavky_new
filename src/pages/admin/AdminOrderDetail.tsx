@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
@@ -19,18 +20,27 @@ import {
   calculatePrices,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
-import { X } from "lucide-react";
+import { X, Plus, FileText, Upload } from "lucide-react";
 
 type Order = Database["public"]["Tables"]["orders"]["Row"];
 type OrderItem = Database["public"]["Tables"]["order_items"]["Row"];
 type OrderStatusHistory = Database["public"]["Tables"]["order_status_history"]["Row"];
 type OrderStatus = Database["public"]["Enums"]["order_status"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+type Product = Database["public"]["Tables"]["products"]["Row"];
+type DiscountRate = Database["public"]["Tables"]["discount_rates"]["Row"];
 
 interface ConfirmationItem {
   id: string;
   confirmedQuantity: number;
   adminNote: string;
+}
+
+interface NewProduct {
+  tempId: string;
+  product: Product;
+  quantity: number;
+  discountPercent: number;
 }
 
 export default function AdminOrderDetail() {
@@ -47,6 +57,16 @@ export default function AdminOrderDetail() {
   const [loading, setLoading] = useState(true);
   const [confirmMode, setConfirmMode] = useState(false);
   const [confirmationItems, setConfirmationItems] = useState<Record<string, ConfirmationItem>>({});
+
+  // New product adding
+  const [products, setProducts] = useState<Product[]>([]);
+  const [discountRates, setDiscountRates] = useState<DiscountRate[]>([]);
+  const [newProducts, setNewProducts] = useState<NewProduct[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [newProductQty, setNewProductQty] = useState(1);
+
+  // Invoice
+  const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -66,7 +86,7 @@ export default function AdminOrderDetail() {
     });
   }, [id]);
 
-  // When newStatus changes to "potvrdene", enter confirm mode
+  // When newStatus changes to "potvrdene", enter confirm mode and load products
   useEffect(() => {
     if (newStatus === "potvrdene") {
       setConfirmMode(true);
@@ -79,15 +99,28 @@ export default function AdminOrderDetail() {
         };
       });
       setConfirmationItems(map);
+      setNewProducts([]);
+      setInvoiceFile(null);
+
+      // Load products and discount rates for adding new items
+      Promise.all([
+        supabase.from("products").select("*").eq("active", true).order("name"),
+        supabase.from("discount_rates").select("*"),
+      ]).then(([prodRes, drRes]) => {
+        setProducts(prodRes.data || []);
+        setDiscountRates(drRes.data || []);
+      });
     } else {
       setConfirmMode(false);
     }
   }, [newStatus, items]);
 
   function updateConfirmedQuantity(itemId: string, qty: number) {
+    const originalItem = items.find((i) => i.id === itemId);
+    const maxQty = originalItem ? originalItem.quantity : qty;
     setConfirmationItems((prev) => ({
       ...prev,
-      [itemId]: { ...prev[itemId], confirmedQuantity: Math.max(0, Math.min(qty, items.find(i => i.id === itemId)?.quantity || qty)) },
+      [itemId]: { ...prev[itemId], confirmedQuantity: Math.max(0, Math.min(qty, maxQty)) },
     }));
   }
 
@@ -105,65 +138,221 @@ export default function AdminOrderDetail() {
     }));
   }
 
+  function addNewProduct() {
+    if (!selectedProductId || !dealerProfile) return;
+    const product = products.find((p) => p.id === selectedProductId);
+    if (!product) return;
+
+    // Check if already added
+    if (newProducts.some((np) => np.product.id === product.id)) {
+      toast({ title: "Produkt už bol pridaný", variant: "destructive" });
+      return;
+    }
+    // Check if already in original order
+    if (items.some((i) => i.product_id === product.id)) {
+      toast({ title: "Produkt je už v objednávke", variant: "destructive" });
+      return;
+    }
+
+    // Find discount rate
+    const paymentTerms = order?.payment_terms || "normal_21";
+    const dr = discountRates.find(
+      (r) => r.discount_group === dealerProfile.discount_group && r.category === product.category
+    );
+    const discountPercent = dr
+      ? paymentTerms === "fast_3"
+        ? Number(dr.fast_rate)
+        : Number(dr.normal_rate)
+      : 0;
+
+    setNewProducts((prev) => [
+      ...prev,
+      {
+        tempId: crypto.randomUUID(),
+        product,
+        quantity: newProductQty,
+        discountPercent,
+      },
+    ]);
+    setSelectedProductId("");
+    setNewProductQty(1);
+  }
+
+  function removeNewProduct(tempId: string) {
+    setNewProducts((prev) => prev.filter((np) => np.tempId !== tempId));
+  }
+
+  function updateNewProductQty(tempId: string, qty: number) {
+    setNewProducts((prev) =>
+      prev.map((np) => (np.tempId === tempId ? { ...np, quantity: Math.max(1, qty) } : np))
+    );
+  }
+
   async function confirmOrder() {
-    if (!order || !user) return;
+    if (!order || !user || !invoiceFile) return;
     setSaving(true);
 
-    // Batch update all order items with confirmed_quantity and admin_note
-    const updates = Object.values(confirmationItems).map((ci) =>
-      supabase
-        .from("order_items")
-        .update({
-          confirmed_quantity: ci.confirmedQuantity,
-          admin_note: ci.adminNote || null,
-        } as any)
-        .eq("id", ci.id)
-    );
+    try {
+      // 1. Upload invoice
+      const filePath = `${order.id}/${invoiceFile.name}`;
+      const { error: uploadError } = await supabase.storage
+        .from("invoices")
+        .upload(filePath, invoiceFile, { upsert: true });
 
-    const results = await Promise.all(updates);
-    const hasError = results.some((r) => r.error);
-    if (hasError) {
-      toast({ title: "Chyba", description: "Nepodarilo sa uložiť potvrdené množstvá", variant: "destructive" });
-      setSaving(false);
-      return;
+      if (uploadError) {
+        toast({ title: "Chyba pri nahrávaní faktúry", description: uploadError.message, variant: "destructive" });
+        setSaving(false);
+        return;
+      }
+
+      const { data: urlData } = supabase.storage.from("invoices").getPublicUrl(filePath);
+      const invoiceUrl = urlData.publicUrl;
+
+      // 2. Update existing order items
+      const updates = Object.values(confirmationItems).map((ci) =>
+        supabase
+          .from("order_items")
+          .update({
+            confirmed_quantity: ci.confirmedQuantity,
+            admin_note: ci.adminNote || null,
+          } as any)
+          .eq("id", ci.id)
+      );
+
+      const results = await Promise.all(updates);
+      if (results.some((r) => r.error)) {
+        toast({ title: "Chyba", description: "Nepodarilo sa uložiť potvrdené množstvá", variant: "destructive" });
+        setSaving(false);
+        return;
+      }
+
+      // 3. Insert new products as order_items
+      if (newProducts.length > 0) {
+        const vatRate = Number(order.vat_rate);
+        const newItems = newProducts.map((np) => ({
+          order_id: order.id,
+          product_id: np.product.id,
+          name_snapshot: np.product.name,
+          sku_snapshot: np.product.sku,
+          category_snapshot: np.product.category,
+          unit_price_with_vat: np.product.retail_price_with_vat,
+          discount_percent: np.discountPercent,
+          quantity: np.quantity,
+          confirmed_quantity: np.quantity,
+          admin_note: "Pridané administrátorom",
+        }));
+
+        const { error: insertError } = await supabase.from("order_items").insert(newItems);
+        if (insertError) {
+          toast({ title: "Chyba pri pridávaní produktov", description: insertError.message, variant: "destructive" });
+          setSaving(false);
+          return;
+        }
+      }
+
+      // 4. Update order status + invoice_url
+      const { error } = await supabase
+        .from("orders")
+        .update({ status: "potvrdene" as OrderStatus, invoice_url: invoiceUrl } as any)
+        .eq("id", order.id);
+
+      if (error) {
+        toast({ title: "Chyba", description: error.message, variant: "destructive" });
+        setSaving(false);
+        return;
+      }
+
+      // 5. Insert status history
+      await supabase.from("order_status_history").insert({
+        order_id: order.id,
+        old_status: order.status,
+        new_status: "potvrdene" as OrderStatus,
+        changed_by: user.id,
+      });
+
+      // 6. Send email notification
+      const vatRate = Number(order.vat_rate);
+      const allConfirmedItems = [
+        ...items.map((item) => {
+          const ci = confirmationItems[item.id];
+          const qty = ci ? ci.confirmedQuantity : item.quantity;
+          const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, qty);
+          return {
+            sku: item.sku_snapshot,
+            name: item.name_snapshot,
+            originalQuantity: item.quantity,
+            confirmedQuantity: qty,
+            unitPriceWithVat: Number(item.unit_price_with_vat),
+            discountPercent: Number(item.discount_percent),
+            totalWithVat: p.totalWithVat,
+            totalWithoutVat: p.totalWithoutVat,
+            adminNote: ci?.adminNote || null,
+            isNew: false,
+          };
+        }),
+        ...newProducts.map((np) => {
+          const p = calculatePrices(np.product.retail_price_with_vat, np.discountPercent, vatRate, np.quantity);
+          return {
+            sku: np.product.sku,
+            name: np.product.name,
+            originalQuantity: 0,
+            confirmedQuantity: np.quantity,
+            unitPriceWithVat: np.product.retail_price_with_vat,
+            discountPercent: np.discountPercent,
+            totalWithVat: p.totalWithVat,
+            totalWithoutVat: p.totalWithoutVat,
+            adminNote: "Pridané administrátorom",
+            isNew: true,
+          };
+        }),
+      ];
+
+      const confirmedOnly = allConfirmedItems.filter((i) => i.confirmedQuantity > 0);
+      const emailTotals = confirmedOnly.reduce(
+        (acc, i) => ({ withVat: acc.withVat + i.totalWithVat, withoutVat: acc.withoutVat + i.totalWithoutVat }),
+        { withVat: 0, withoutVat: 0 }
+      );
+
+      if (dealerProfile?.email) {
+        supabase.functions.invoke("notify-order-confirmed", {
+          body: {
+            orderNumber: order.order_number,
+            companyName: dealerProfile.company_name,
+            dealerEmail: dealerProfile.email,
+            paymentTerms: PAYMENT_TERMS_LABELS[order.payment_terms],
+            vatRate,
+            invoiceUrl,
+            items: allConfirmedItems,
+            totalWithVat: emailTotals.withVat,
+            totalWithoutVat: emailTotals.withoutVat,
+          },
+        });
+      }
+
+      setHistory([
+        ...history,
+        {
+          id: crypto.randomUUID(),
+          order_id: order.id,
+          old_status: order.status,
+          new_status: "potvrdene" as OrderStatus,
+          changed_by: user.id,
+          changed_at: new Date().toISOString(),
+        },
+      ]);
+      setOrder({ ...order, status: "potvrdene" as OrderStatus });
+      setNewStatus("");
+      setConfirmMode(false);
+      toast({ title: "Objednávka potvrdená", description: "Faktúra nahratá a email odoslaný dealerovi." });
+    } catch (err: any) {
+      toast({ title: "Chyba", description: err.message, variant: "destructive" });
     }
-
-    // Update order status
-    const { error } = await supabase.from("orders").update({ status: "potvrdene" as OrderStatus }).eq("id", order.id);
-    if (error) {
-      toast({ title: "Chyba", description: error.message, variant: "destructive" });
-      setSaving(false);
-      return;
-    }
-
-    await supabase.from("order_status_history").insert({
-      order_id: order.id,
-      old_status: order.status,
-      new_status: "potvrdene" as OrderStatus,
-      changed_by: user.id,
-    });
-
-    setHistory([...history, {
-      id: crypto.randomUUID(),
-      order_id: order.id,
-      old_status: order.status,
-      new_status: "potvrdene" as OrderStatus,
-      changed_by: user.id,
-      changed_at: new Date().toISOString(),
-    }]);
-    setOrder({ ...order, status: "potvrdene" as OrderStatus });
-    setNewStatus("");
-    setConfirmMode(false);
-    toast({ title: "Objednávka potvrdená" });
     setSaving(false);
   }
 
   async function changeStatus() {
     if (!order || !user || !newStatus) return;
-    if (newStatus === "potvrdene") {
-      // Handled by confirmOrder
-      return;
-    }
+    if (newStatus === "potvrdene") return;
     setSaving(true);
     const { error } = await supabase.from("orders").update({ status: newStatus }).eq("id", order.id);
 
@@ -180,14 +369,17 @@ export default function AdminOrderDetail() {
       changed_by: user.id,
     });
 
-    setHistory([...history, {
-      id: crypto.randomUUID(),
-      order_id: order.id,
-      old_status: order.status,
-      new_status: newStatus,
-      changed_by: user.id,
-      changed_at: new Date().toISOString(),
-    }]);
+    setHistory([
+      ...history,
+      {
+        id: crypto.randomUUID(),
+        order_id: order.id,
+        old_status: order.status,
+        new_status: newStatus,
+        changed_by: user.id,
+        changed_at: new Date().toISOString(),
+      },
+    ]);
     setOrder({ ...order, status: newStatus });
     setNewStatus("");
     toast({ title: "Stav zmenený" });
@@ -207,18 +399,38 @@ export default function AdminOrderDetail() {
     { withVat: 0, withoutVat: 0 }
   );
 
-  // Confirmed totals (for confirm mode preview)
+  // Confirmed totals including new products
   const confirmedTotals = confirmMode
-    ? items.reduce(
-        (acc, item) => {
-          const ci = confirmationItems[item.id];
-          const qty = ci ? ci.confirmedQuantity : item.quantity;
-          const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, qty);
-          return { withVat: acc.withVat + p.totalWithVat, withoutVat: acc.withoutVat + p.totalWithoutVat };
-        },
-        { withVat: 0, withoutVat: 0 }
-      )
+    ? (() => {
+        const existingTotals = items.reduce(
+          (acc, item) => {
+            const ci = confirmationItems[item.id];
+            const qty = ci ? ci.confirmedQuantity : item.quantity;
+            const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, qty);
+            return { withVat: acc.withVat + p.totalWithVat, withoutVat: acc.withoutVat + p.totalWithoutVat };
+          },
+          { withVat: 0, withoutVat: 0 }
+        );
+        const newTotals = newProducts.reduce(
+          (acc, np) => {
+            const p = calculatePrices(np.product.retail_price_with_vat, np.discountPercent, vatRate, np.quantity);
+            return { withVat: acc.withVat + p.totalWithVat, withoutVat: acc.withoutVat + p.totalWithoutVat };
+          },
+          { withVat: 0, withoutVat: 0 }
+        );
+        return {
+          withVat: existingTotals.withVat + newTotals.withVat,
+          withoutVat: existingTotals.withoutVat + newTotals.withoutVat,
+        };
+      })()
     : null;
+
+  // Filter out products already in order or already added
+  const existingProductIds = new Set([
+    ...items.map((i) => i.product_id).filter(Boolean),
+    ...newProducts.map((np) => np.product.id),
+  ]);
+  const availableProducts = products.filter((p) => !existingProductIds.has(p.id));
 
   return (
     <AppLayout title={`Objednávka ${order.order_number}`}>
@@ -297,9 +509,7 @@ export default function AdminOrderDetail() {
                         <p className="text-xs text-muted-foreground">
                           {item.sku_snapshot} · Pôvodné množstvo: {item.quantity}× · Zľava {Number(item.discount_percent)}%
                         </p>
-                        {isRemoved && (
-                          <Badge variant="destructive" className="mt-1 text-xs">Odobraté</Badge>
-                        )}
+                        {isRemoved && <Badge variant="destructive" className="mt-1 text-xs">Odobraté</Badge>}
                         {isReduced && (
                           <Badge variant="outline" className="mt-1 text-xs border-warning text-warning-foreground bg-warning/10">
                             Znížené z {item.quantity} na {ci.confirmedQuantity}
@@ -325,15 +535,8 @@ export default function AdminOrderDetail() {
                             className="w-20 h-8 text-sm"
                           />
                         </div>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          className="h-8"
-                          onClick={() => removeItem(item.id)}
-                          disabled={isRemoved}
-                        >
-                          <X className="h-3 w-3 mr-1" />
-                          Odobrať
+                        <Button variant="destructive" size="sm" className="h-8" onClick={() => removeItem(item.id)} disabled={isRemoved}>
+                          <X className="h-3 w-3 mr-1" /> Odobrať
                         </Button>
                         <Textarea
                           placeholder="Poznámka (napr. dôvod odobratia)"
@@ -346,7 +549,83 @@ export default function AdminOrderDetail() {
                   </div>
                 );
               })}
+
+              {/* New products added by admin */}
+              {confirmMode && newProducts.map((np) => {
+                const p = calculatePrices(np.product.retail_price_with_vat, np.discountPercent, vatRate, np.quantity);
+                return (
+                  <div key={np.tempId} className="border-b pb-3 last:border-b-0 text-sm bg-success/5 rounded p-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1">
+                        <p className="font-medium">{np.product.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {np.product.sku} · Zľava {np.discountPercent}%
+                        </p>
+                        <Badge className="mt-1 text-xs bg-success text-success-foreground">Pridané administrátorom</Badge>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium">{p.totalWithVat.toFixed(2)} € s DPH</p>
+                        <p className="text-xs text-muted-foreground">{p.totalWithoutVat.toFixed(2)} € bez DPH</p>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <div className="flex items-center gap-1">
+                        <label className="text-xs text-muted-foreground">Množstvo:</label>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={np.quantity}
+                          onChange={(e) => updateNewProductQty(np.tempId, parseInt(e.target.value) || 1)}
+                          className="w-20 h-8 text-sm"
+                        />
+                      </div>
+                      <Button variant="destructive" size="sm" className="h-8" onClick={() => removeNewProduct(np.tempId)}>
+                        <X className="h-3 w-3 mr-1" /> Odstrániť
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+
+            {/* Add new product */}
+            {confirmMode && (
+              <div className="mt-4 p-3 border rounded-lg bg-muted/30">
+                <p className="text-sm font-medium mb-2 flex items-center gap-1">
+                  <Plus className="h-4 w-4" /> Pridať produkt
+                </p>
+                <div className="flex gap-2 items-end flex-wrap">
+                  <div className="flex-1 min-w-[200px]">
+                    <Select value={selectedProductId} onValueChange={setSelectedProductId}>
+                      <SelectTrigger className="h-9 text-sm">
+                        <SelectValue placeholder="Vybrať produkt..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableProducts.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.sku} — {p.name} ({p.retail_price_with_vat.toFixed(2)} €)
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <label className="text-xs text-muted-foreground">Ks:</label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={newProductQty}
+                      onChange={(e) => setNewProductQty(parseInt(e.target.value) || 1)}
+                      className="w-20 h-9 text-sm"
+                    />
+                  </div>
+                  <Button size="sm" className="h-9" onClick={addNewProduct} disabled={!selectedProductId}>
+                    <Plus className="h-3 w-3 mr-1" /> Pridať
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <Separator className="my-3" />
             <div className="space-y-1 text-sm">
               {confirmMode && confirmedTotals ? (
@@ -398,14 +677,42 @@ export default function AdminOrderDetail() {
                   <Button onClick={changeStatus} disabled={!newStatus || saving}>Uložiť</Button>
                 )}
               </div>
+
               {confirmMode && (
-                <div className="flex gap-2">
-                  <Button onClick={confirmOrder} disabled={saving}>
-                    Potvrdiť objednávku
-                  </Button>
-                  <Button variant="outline" onClick={() => { setNewStatus(""); setConfirmMode(false); }}>
-                    Zrušiť
-                  </Button>
+                <div className="space-y-3">
+                  {/* Invoice upload */}
+                  <div className="p-3 border rounded-lg bg-muted/30 space-y-2">
+                    <Label className="flex items-center gap-1 text-sm font-medium">
+                      <FileText className="h-4 w-4" />
+                      Faktúra (PDF) — povinné
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="file"
+                        accept=".pdf"
+                        onChange={(e) => setInvoiceFile(e.target.files?.[0] || null)}
+                        className="text-sm"
+                      />
+                      {invoiceFile && (
+                        <Badge variant="outline" className="text-xs whitespace-nowrap">
+                          <Upload className="h-3 w-3 mr-1" />
+                          {invoiceFile.name}
+                        </Badge>
+                      )}
+                    </div>
+                    {!invoiceFile && (
+                      <p className="text-xs text-destructive">Pre potvrdenie objednávky je potrebné nahrať faktúru</p>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button onClick={confirmOrder} disabled={saving || !invoiceFile}>
+                      Potvrdiť objednávku
+                    </Button>
+                    <Button variant="outline" onClick={() => { setNewStatus(""); setConfirmMode(false); }}>
+                      Zrušiť
+                    </Button>
+                  </div>
                 </div>
               )}
             </CardContent>

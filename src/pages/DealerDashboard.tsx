@@ -6,7 +6,7 @@ import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Plus } from "lucide-react";
+import { Plus, FileText } from "lucide-react";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_COLORS } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -81,6 +81,9 @@ function OrderSection({ title, orders, emptyText }: { title: string; orders: Ord
                   <Badge className={ORDER_STATUS_COLORS[order.status]}>
                     {ORDER_STATUS_LABELS[order.status]}
                   </Badge>
+                  {(order as any).invoice_url && (
+                    <FileText className="h-4 w-4 text-muted-foreground" />
+                  )}
                 </div>
                 <span className="text-xs text-muted-foreground">
                   {new Date(order.created_at).toLocaleDateString("sk-SK")}

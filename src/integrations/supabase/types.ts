@@ -221,6 +221,7 @@ export type Database = {
           delivery_address_id: string | null
           delivery_address_snapshot: Json | null
           id: string
+          invoice_url: string | null
           note: string | null
           order_number: string
           payment_terms: Database["public"]["Enums"]["payment_terms"]
@@ -234,6 +235,7 @@ export type Database = {
           delivery_address_id?: string | null
           delivery_address_snapshot?: Json | null
           id?: string
+          invoice_url?: string | null
           note?: string | null
           order_number: string
           payment_terms?: Database["public"]["Enums"]["payment_terms"]
@@ -247,6 +249,7 @@ export type Database = {
           delivery_address_id?: string | null
           delivery_address_snapshot?: Json | null
           id?: string
+          invoice_url?: string | null
           note?: string | null
           order_number?: string
           payment_terms?: Database["public"]["Enums"]["payment_terms"]
