@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
@@ -20,7 +21,7 @@ import {
   calculatePrices,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
-import { X, Plus, FileText, Upload } from "lucide-react";
+import { X, Plus, FileText, Upload, PackageOpen } from "lucide-react";
 
 type Order = Database["public"]["Tables"]["orders"]["Row"];
 type OrderItem = Database["public"]["Tables"]["order_items"]["Row"];
@@ -41,6 +42,11 @@ interface NewProduct {
   product: Product;
   quantity: number;
   discountPercent: number;
+}
+
+interface BackorderItem {
+  enabled: boolean;
+  quantity: number;
 }
 
 export default function AdminOrderDetail() {
@@ -68,22 +74,51 @@ export default function AdminOrderDetail() {
   // Invoice
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
 
+  // Backorder
+  const [backorderItems, setBackorderItems] = useState<Record<string, BackorderItem>>({});
+
+  // Linked orders
+  const [parentOrder, setParentOrder] = useState<Order | null>(null);
+  const [childBackorders, setChildBackorders] = useState<Order[]>([]);
+
   useEffect(() => {
     if (!id) return;
-    Promise.all([
-      supabase.from("orders").select("*").eq("id", id).single(),
-      supabase.from("order_items").select("*").eq("order_id", id),
-      supabase.from("order_status_history").select("*").eq("order_id", id).order("changed_at", { ascending: true }),
-    ]).then(([orderRes, itemsRes, historyRes]) => {
+
+    async function load() {
+      const [orderRes, itemsRes, historyRes] = await Promise.all([
+        supabase.from("orders").select("*").eq("id", id).single(),
+        supabase.from("order_items").select("*").eq("order_id", id),
+        supabase.from("order_status_history").select("*").eq("order_id", id).order("changed_at", { ascending: true }),
+      ]);
       const o = orderRes.data;
       setOrder(o);
       setItems(itemsRes.data || []);
       setHistory(historyRes.data || []);
       if (o) {
         supabase.from("profiles").select("*").eq("id", o.dealer_id).single().then(({ data }) => setDealerProfile(data));
+        const parentId = (o as any).parent_order_id;
+        if (parentId) {
+          const { data } = await supabase.from("orders").select("*").eq("id", parentId).single();
+          setParentOrder(data);
+        }
+        // Fetch child backorders
+        const session = await supabase.auth.getSession();
+        const token = session.data.session?.access_token;
+        if (token) {
+          const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/orders?parent_order_id=eq.${o.id}&order=created_at.asc&select=*`, {
+            headers: {
+              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          const data = await res.json();
+          setChildBackorders(data || []);
+        }
       }
       setLoading(false);
-    });
+    }
+
+    load();
   }, [id]);
 
   // When newStatus changes to "potvrdene", enter confirm mode and load products
@@ -101,6 +136,7 @@ export default function AdminOrderDetail() {
       setConfirmationItems(map);
       setNewProducts([]);
       setInvoiceFile(null);
+      setBackorderItems({});
 
       // Load products and discount rates for adding new items
       Promise.all([
@@ -114,6 +150,26 @@ export default function AdminOrderDetail() {
       setConfirmMode(false);
     }
   }, [newStatus, items]);
+
+  // Update backorder items when confirmation quantities change
+  useEffect(() => {
+    if (!confirmMode) return;
+    setBackorderItems((prev) => {
+      const next: Record<string, BackorderItem> = {};
+      items.forEach((item) => {
+        const ci = confirmationItems[item.id];
+        if (!ci) return;
+        const diff = item.quantity - ci.confirmedQuantity;
+        if (diff > 0) {
+          next[item.id] = {
+            enabled: prev[item.id]?.enabled || false,
+            quantity: diff,
+          };
+        }
+      });
+      return next;
+    });
+  }, [confirmationItems, confirmMode, items]);
 
   function updateConfirmedQuantity(itemId: string, qty: number) {
     const originalItem = items.find((i) => i.id === itemId);
@@ -138,23 +194,27 @@ export default function AdminOrderDetail() {
     }));
   }
 
+  function toggleBackorder(itemId: string, enabled: boolean) {
+    setBackorderItems((prev) => ({
+      ...prev,
+      [itemId]: { ...prev[itemId], enabled },
+    }));
+  }
+
   function addNewProduct() {
     if (!selectedProductId || !dealerProfile) return;
     const product = products.find((p) => p.id === selectedProductId);
     if (!product) return;
 
-    // Check if already added
     if (newProducts.some((np) => np.product.id === product.id)) {
       toast({ title: "Produkt už bol pridaný", variant: "destructive" });
       return;
     }
-    // Check if already in original order
     if (items.some((i) => i.product_id === product.id)) {
       toast({ title: "Produkt je už v objednávke", variant: "destructive" });
       return;
     }
 
-    // Find discount rate
     const paymentTerms = order?.payment_terms || "normal_21";
     const dr = discountRates.find(
       (r) => r.discount_group === dealerProfile.discount_group && r.category === product.category
@@ -228,7 +288,6 @@ export default function AdminOrderDetail() {
 
       // 3. Insert new products as order_items
       if (newProducts.length > 0) {
-        const vatRate = Number(order.vat_rate);
         const newItems = newProducts.map((np) => ({
           order_id: order.id,
           product_id: np.product.id,
@@ -270,7 +329,51 @@ export default function AdminOrderDetail() {
         changed_by: user.id,
       });
 
-      // 6. Send email notification
+      // 6. Create backorder if needed
+      const backorderEntries = Object.entries(backorderItems).filter(([_, bi]) => bi.enabled && bi.quantity > 0);
+      if (backorderEntries.length > 0) {
+        // Create backorder order
+        const { data: backorderOrder, error: boError } = await supabase
+          .from("orders")
+          .insert({
+            dealer_id: order.dealer_id,
+            payment_terms: order.payment_terms,
+            vat_rate: order.vat_rate,
+            delivery_address_id: order.delivery_address_id,
+            delivery_address_snapshot: order.delivery_address_snapshot,
+            status: "draft" as OrderStatus,
+            note: `Backorder k objednávke ${order.order_number}`,
+            is_backorder: true,
+            parent_order_id: order.id,
+          } as any)
+          .select()
+          .single();
+
+        if (boError) {
+          console.error("Backorder creation error:", boError);
+          toast({ title: "Upozornenie", description: "Objednávka potvrdená, ale backorder sa nepodarilo vytvoriť.", variant: "destructive" });
+        } else if (backorderOrder) {
+          // Insert backorder items
+          const boItems = backorderEntries.map(([itemId, bi]) => {
+            const originalItem = items.find((i) => i.id === itemId)!;
+            return {
+              order_id: (backorderOrder as any).id,
+              product_id: originalItem.product_id,
+              name_snapshot: originalItem.name_snapshot,
+              sku_snapshot: originalItem.sku_snapshot,
+              category_snapshot: originalItem.category_snapshot,
+              unit_price_with_vat: originalItem.unit_price_with_vat,
+              discount_percent: originalItem.discount_percent,
+              quantity: bi.quantity,
+            };
+          });
+
+          await supabase.from("order_items").insert(boItems);
+          toast({ title: "Backorder vytvorený", description: `Objednávka ${(backorderOrder as any).order_number} bola vytvorená s ${boItems.length} položkami.` });
+        }
+      }
+
+      // 7. Send email notification
       const vatRate = Number(order.vat_rate);
       const allConfirmedItems = [
         ...items.map((item) => {
@@ -399,7 +502,6 @@ export default function AdminOrderDetail() {
     { withVat: 0, withoutVat: 0 }
   );
 
-  // Confirmed totals including new products
   const confirmedTotals = confirmMode
     ? (() => {
         const existingTotals = items.reduce(
@@ -425,12 +527,15 @@ export default function AdminOrderDetail() {
       })()
     : null;
 
-  // Filter out products already in order or already added
   const existingProductIds = new Set([
     ...items.map((i) => i.product_id).filter(Boolean),
     ...newProducts.map((np) => np.product.id),
   ]);
   const availableProducts = products.filter((p) => !existingProductIds.has(p.id));
+
+  const hasBackorderItems = Object.values(backorderItems).some((bi) => bi.enabled && bi.quantity > 0);
+  const isBackorder = (order as any).is_backorder;
+  const parentOrderId = (order as any).parent_order_id;
 
   return (
     <AppLayout title={`Objednávka ${order.order_number}`}>
@@ -438,10 +543,54 @@ export default function AdminOrderDetail() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3">
             <Badge className={ORDER_STATUS_COLORS[order.status]}>{ORDER_STATUS_LABELS[order.status]}</Badge>
+            {isBackorder && (
+              <Badge variant="outline" className="text-xs border-orange-500 text-orange-600 bg-orange-50">
+                <PackageOpen className="h-3 w-3 mr-1" />
+                Backorder
+              </Badge>
+            )}
             <span className="text-sm text-muted-foreground">{PAYMENT_TERMS_LABELS[order.payment_terms]}</span>
           </div>
           <Button variant="outline" onClick={() => navigate("/admin")}>Späť</Button>
         </div>
+
+        {/* Backorder links */}
+        {isBackorder && parentOrder && (
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm">
+                <PackageOpen className="h-4 w-4 inline mr-1" />
+                Backorder k objednávke{" "}
+                <Link to={`/admin/orders/${parentOrder.id}`} className="text-primary underline font-medium">
+                  {parentOrder.order_number}
+                </Link>
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {childBackorders.length > 0 && (
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm font-medium mb-1">
+                <PackageOpen className="h-4 w-4 inline mr-1" />
+                Prepojené backordery:
+              </p>
+              <div className="space-y-1">
+                {childBackorders.map((bo) => (
+                  <Link
+                    key={bo.id}
+                    to={`/admin/orders/${bo.id}`}
+                    className="flex items-center gap-2 text-sm text-primary underline"
+                  >
+                    {bo.order_number}
+                    <Badge className={`text-xs ${ORDER_STATUS_COLORS[bo.status]}`}>{ORDER_STATUS_LABELS[bo.status]}</Badge>
+                  </Link>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {dealerProfile && (
           <Card>
@@ -500,6 +649,8 @@ export default function AdminOrderDetail() {
                 const p = calculatePrices(Number(item.unit_price_with_vat), Number(item.discount_percent), vatRate, qty);
                 const isRemoved = confirmMode && ci && ci.confirmedQuantity === 0;
                 const isReduced = confirmMode && ci && ci.confirmedQuantity < item.quantity && ci.confirmedQuantity > 0;
+                const bo = backorderItems[item.id];
+                const showBackorder = confirmMode && (isRemoved || isReduced) && bo;
 
                 return (
                   <div key={item.id} className={`border-b pb-3 last:border-b-0 text-sm ${isRemoved ? "opacity-50" : ""}`}>
@@ -523,27 +674,44 @@ export default function AdminOrderDetail() {
                     </div>
 
                     {confirmMode && ci && (
-                      <div className="mt-2 flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1">
-                          <label className="text-xs text-muted-foreground">Potvrdiť ks:</label>
-                          <Input
-                            type="number"
-                            min={0}
-                            max={item.quantity}
-                            value={ci.confirmedQuantity}
-                            onChange={(e) => updateConfirmedQuantity(item.id, parseInt(e.target.value) || 0)}
-                            className="w-20 h-8 text-sm"
+                      <div className="mt-2 space-y-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-1">
+                            <label className="text-xs text-muted-foreground">Potvrdiť ks:</label>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={item.quantity}
+                              value={ci.confirmedQuantity}
+                              onChange={(e) => updateConfirmedQuantity(item.id, parseInt(e.target.value) || 0)}
+                              className="w-20 h-8 text-sm"
+                            />
+                          </div>
+                          <Button variant="destructive" size="sm" className="h-8" onClick={() => removeItem(item.id)} disabled={isRemoved}>
+                            <X className="h-3 w-3 mr-1" /> Odobrať
+                          </Button>
+                          <Textarea
+                            placeholder="Poznámka (napr. dôvod odobratia)"
+                            value={ci.adminNote}
+                            onChange={(e) => updateAdminNote(item.id, e.target.value)}
+                            className="min-h-[36px] h-9 text-xs flex-1 min-w-[200px]"
                           />
                         </div>
-                        <Button variant="destructive" size="sm" className="h-8" onClick={() => removeItem(item.id)} disabled={isRemoved}>
-                          <X className="h-3 w-3 mr-1" /> Odobrať
-                        </Button>
-                        <Textarea
-                          placeholder="Poznámka (napr. dôvod odobratia)"
-                          value={ci.adminNote}
-                          onChange={(e) => updateAdminNote(item.id, e.target.value)}
-                          className="min-h-[36px] h-9 text-xs flex-1 min-w-[200px]"
-                        />
+
+                        {/* Backorder checkbox */}
+                        {showBackorder && (
+                          <div className="flex items-center gap-2 p-2 rounded bg-orange-50 border border-orange-200">
+                            <Checkbox
+                              id={`backorder-${item.id}`}
+                              checked={bo.enabled}
+                              onCheckedChange={(checked) => toggleBackorder(item.id, !!checked)}
+                            />
+                            <label htmlFor={`backorder-${item.id}`} className="text-xs cursor-pointer">
+                              <PackageOpen className="h-3 w-3 inline mr-1" />
+                              Presunúť do backorderu ({bo.quantity} ks)
+                            </label>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -623,6 +791,26 @@ export default function AdminOrderDetail() {
                     <Plus className="h-3 w-3 mr-1" /> Pridať
                   </Button>
                 </div>
+              </div>
+            )}
+
+            {/* Backorder summary */}
+            {confirmMode && hasBackorderItems && (
+              <div className="mt-4 p-3 border border-orange-300 rounded-lg bg-orange-50">
+                <p className="text-sm font-medium flex items-center gap-1 text-orange-700">
+                  <PackageOpen className="h-4 w-4" />
+                  Backorder — bude vytvorená nová objednávka s:
+                </p>
+                <ul className="mt-1 text-xs text-orange-600 space-y-0.5">
+                  {Object.entries(backorderItems)
+                    .filter(([_, bi]) => bi.enabled && bi.quantity > 0)
+                    .map(([itemId, bi]) => {
+                      const item = items.find((i) => i.id === itemId);
+                      return item ? (
+                        <li key={itemId}>• {item.name_snapshot} — {bi.quantity} ks</li>
+                      ) : null;
+                    })}
+                </ul>
               </div>
             )}
 

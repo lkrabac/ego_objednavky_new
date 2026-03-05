@@ -89,6 +89,9 @@ export default function AdminDashboard() {
                 className="grid grid-cols-[1fr_1fr_auto_auto] gap-4 p-3 hover:bg-muted/30 transition-colors border-b last:border-b-0 items-center"
               >
                 <span className="font-mono text-sm font-medium">{order.order_number}</span>
+                {(order as any).is_backorder && (
+                  <Badge variant="outline" className="text-xs border-orange-500 text-orange-600 bg-orange-50">Backorder</Badge>
+                )}
                 <span className="text-sm truncate">{profiles[order.dealer_id]?.company_name || "—"}</span>
                 <Badge className={ORDER_STATUS_COLORS[order.status]}>
                   {ORDER_STATUS_LABELS[order.status]}

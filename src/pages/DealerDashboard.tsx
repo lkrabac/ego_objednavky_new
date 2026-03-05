@@ -81,6 +81,9 @@ function OrderSection({ title, orders, emptyText }: { title: string; orders: Ord
                   <Badge className={ORDER_STATUS_COLORS[order.status]}>
                     {ORDER_STATUS_LABELS[order.status]}
                   </Badge>
+                  {(order as any).is_backorder && (
+                    <Badge variant="outline" className="text-xs border-orange-500 text-orange-600 bg-orange-50">Backorder</Badge>
+                  )}
                   {(order as any).invoice_url && (
                     <FileText className="h-4 w-4 text-muted-foreground" />
                   )}

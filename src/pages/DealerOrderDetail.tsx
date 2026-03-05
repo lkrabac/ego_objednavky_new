@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
@@ -16,6 +16,7 @@ import {
   calculatePrices,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
+import { PackageOpen } from "lucide-react";
 
 type Order = Database["public"]["Tables"]["orders"]["Row"];
 type OrderItem = Database["public"]["Tables"]["order_items"]["Row"];
@@ -30,17 +31,44 @@ export default function DealerOrderDetail() {
   const [order, setOrder] = useState<Order | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [parentOrder, setParentOrder] = useState<Order | null>(null);
+  const [childBackorders, setChildBackorders] = useState<Order[]>([]);
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([
-      supabase.from("orders").select("*").eq("id", id).single(),
-      supabase.from("order_items").select("*").eq("order_id", id),
-    ]).then(([orderRes, itemsRes]) => {
-      setOrder(orderRes.data);
+
+    async function load() {
+      const [orderRes, itemsRes] = await Promise.all([
+        supabase.from("orders").select("*").eq("id", id).single(),
+        supabase.from("order_items").select("*").eq("order_id", id),
+      ]);
+      const o = orderRes.data;
+      setOrder(o);
       setItems(itemsRes.data || []);
+      if (o) {
+        const parentId = (o as any).parent_order_id;
+        if (parentId) {
+          const { data } = await supabase.from("orders").select("*").eq("id", parentId).single();
+          setParentOrder(data);
+        }
+        // Fetch child backorders
+        const session = await supabase.auth.getSession();
+        const token = session.data.session?.access_token;
+        if (token) {
+          const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/orders?parent_order_id=eq.${o.id}&order=created_at.asc&select=*`, {
+            headers: {
+              apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          const data = await res.json();
+          setChildBackorders(data || []);
+        }
+      }
       setLoading(false);
-    });
+    }
+
+    load();
   }, [id]);
 
   async function submitOrder() {
@@ -88,8 +116,8 @@ export default function DealerOrderDetail() {
   const canEdit = DEALER_EDITABLE_STATUSES.includes(order.status);
   const vatRate = Number(order.vat_rate);
   const showConfirmed = CONFIRMED_STATUSES.includes(order.status);
+  const isBackorder = (order as any).is_backorder;
 
-  // Use confirmed_quantity for totals when available
   const totals = items.reduce(
     (acc, item) => {
       const itemAny = item as any;
@@ -113,6 +141,12 @@ export default function DealerOrderDetail() {
             <Badge className={ORDER_STATUS_COLORS[order.status]}>
               {ORDER_STATUS_LABELS[order.status]}
             </Badge>
+            {isBackorder && (
+              <Badge variant="outline" className="text-xs border-orange-500 text-orange-600 bg-orange-50">
+                <PackageOpen className="h-3 w-3 mr-1" />
+                Backorder
+              </Badge>
+            )}
             <span className="text-sm text-muted-foreground">
               {PAYMENT_TERMS_LABELS[order.payment_terms]}
             </span>
@@ -138,6 +172,44 @@ export default function DealerOrderDetail() {
             </Button>
           </div>
         </div>
+
+        {/* Backorder links */}
+        {isBackorder && parentOrder && (
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm">
+                <PackageOpen className="h-4 w-4 inline mr-1" />
+                Backorder k objednávke{" "}
+                <Link to={`/dealer/orders/${parentOrder.id}`} className="text-primary underline font-medium">
+                  {parentOrder.order_number}
+                </Link>
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {childBackorders.length > 0 && (
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm font-medium mb-1">
+                <PackageOpen className="h-4 w-4 inline mr-1" />
+                Prepojené backordery:
+              </p>
+              <div className="space-y-1">
+                {childBackorders.map((bo) => (
+                  <Link
+                    key={bo.id}
+                    to={`/dealer/orders/${bo.id}`}
+                    className="flex items-center gap-2 text-sm text-primary underline"
+                  >
+                    {bo.order_number}
+                    <Badge className={`text-xs ${ORDER_STATUS_COLORS[bo.status]}`}>{ORDER_STATUS_LABELS[bo.status]}</Badge>
+                  </Link>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {(order as any).delivery_address_snapshot && (
           <Card>

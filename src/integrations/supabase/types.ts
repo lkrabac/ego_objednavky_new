@@ -222,8 +222,10 @@ export type Database = {
           delivery_address_snapshot: Json | null
           id: string
           invoice_url: string | null
+          is_backorder: boolean
           note: string | null
           order_number: string
+          parent_order_id: string | null
           payment_terms: Database["public"]["Enums"]["payment_terms"]
           status: Database["public"]["Enums"]["order_status"]
           updated_at: string
@@ -236,8 +238,10 @@ export type Database = {
           delivery_address_snapshot?: Json | null
           id?: string
           invoice_url?: string | null
+          is_backorder?: boolean
           note?: string | null
           order_number: string
+          parent_order_id?: string | null
           payment_terms?: Database["public"]["Enums"]["payment_terms"]
           status?: Database["public"]["Enums"]["order_status"]
           updated_at?: string
@@ -250,8 +254,10 @@ export type Database = {
           delivery_address_snapshot?: Json | null
           id?: string
           invoice_url?: string | null
+          is_backorder?: boolean
           note?: string | null
           order_number?: string
+          parent_order_id?: string | null
           payment_terms?: Database["public"]["Enums"]["payment_terms"]
           status?: Database["public"]["Enums"]["order_status"]
           updated_at?: string
@@ -263,6 +269,13 @@ export type Database = {
             columns: ["delivery_address_id"]
             isOneToOne: false
             referencedRelation: "delivery_addresses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_parent_order_id_fkey"
+            columns: ["parent_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
