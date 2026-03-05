@@ -1,59 +1,54 @@
 
 
-## Plán: Pridanie produktov pri potvrdení + povinná faktúra + email notifikácia
+## Backorder systém pri potvrdení objednávky
 
 ### Prehľad
-Pri zmene stavu na "potvrdené" admin bude môcť:
-1. Pridávať nové produkty (nie len odoberať/znižovať)
-2. Nahrať faktúru (PDF) — povinné pole, bez neho sa nedá potvrdiť
-3. Dealer uvidí faktúru vo svojom detaile objednávky
-4. Dealer dostane email s informáciou o potvrdení + odkaz na faktúru
+Pri potvrdení objednávky (zmena na "potvrdené") admin bude môcť označiť odobrané/znížené položky ako "Backorder". Systém automaticky vytvorí novú prepojenú objednávku s týmito položkami v stave "draft" s príznakom backorder.
 
 ### Databázové zmeny
 
-**1. Storage bucket `invoices`** (public bucket pre prístup cez URL):
+**Nové stĺpce na tabuľke `orders`:**
 ```sql
-INSERT INTO storage.buckets (id, name, public) VALUES ('invoices', 'invoices', true);
--- RLS: admins can upload, authenticated can read
+ALTER TABLE public.orders ADD COLUMN is_backorder boolean NOT NULL DEFAULT false;
+ALTER TABLE public.orders ADD COLUMN parent_order_id uuid REFERENCES public.orders(id);
 ```
-
-**2. Nový stĺpec `invoice_url` na tabuľke `orders`:**
-```sql
-ALTER TABLE public.orders ADD COLUMN invoice_url text;
-```
-
-### Backend zmeny
-
-**3. Nová edge function `notify-order-confirmed`:**
-- Prijme payload s údajmi o potvrdenej objednávke + invoice URL
-- Pošle email dealerovi (na jeho email z profiles) cez Resend
-- Email obsahuje: zhrnutie potvrdených položiek, link na faktúru
-- Odošle z `objednavky@egopower.sk`
 
 ### Frontend zmeny
 
-**4. `AdminOrderDetail.tsx` — rozšírenie confirm mode:**
-- Pridať možnosť pridať nový produkt z katalógu (select + množstvo)
-- Nové produkty sa pridajú do `confirmationItems` a zobrazia sa v zozname
-- Pridať file input pre nahranie faktúry (PDF)
-- Validácia: tlačidlo "Potvrdiť objednávku" disabled ak nie je nahratá faktúra
-- Pri potvrdení:
-  - Upload faktúry do storage bucket `invoices`
-  - Uložiť `invoice_url` na order
-  - Nové položky vložiť do `order_items`
-  - Zavolať `notify-order-confirmed` edge function
+**1. `AdminOrderDetail.tsx` — backorder checkbox v confirm mode:**
+- Pri každej položke, ktorá je odobraná (qty=0) alebo znížená, pridať checkbox "Backorder"
+- Ak je checkbox zaškrtnutý, odobraný/znížený počet kusov sa presunie do backorderu
+- Nový stav: `backorderItems: Record<string, { enabled: boolean; quantity: number }>`
+- Pre znížené položky: backorder qty = `originalQty - confirmedQty`
+- Pre odobrané položky: backorder qty = `originalQty`
 
-**5. `DealerOrderDetail.tsx` — zobrazenie faktúry:**
-- Ak order má `invoice_url` a stav >= potvrdené, zobraziť tlačidlo/link "Stiahnuť faktúru"
+**2. `AdminOrderDetail.tsx` — vytvorenie backorder objednávky v `confirmOrder()`:**
+- Po potvrdení hlavnej objednávky, ak existujú backorder položky:
+  - Vytvoriť novú objednávku s `is_backorder = true`, `parent_order_id = order.id`, `status = "draft"`
+  - Skopírovať `dealer_id`, `payment_terms`, `vat_rate`, `delivery_address_id`, `delivery_address_snapshot`
+  - Vložiť backorder items ako `order_items` s príslušnými množstvami
+  - Poznámka na objednávke: `"Backorder k objednávke {order_number}"`
 
-**6. `DealerDashboard.tsx` — indikácia faktúry:**
-- Pri potvrdených objednávkach zobraziť ikonku faktúry
+**3. `AdminOrderDetail.tsx` — zobrazenie prepojení:**
+- Ak order `is_backorder`, zobraziť odkaz na pôvodnú objednávku
+- Ak order má child backordery, zobraziť ich zoznam s odkazmi
+
+**4. `AdminDashboard.tsx` — backorder indikácia:**
+- Badge "Backorder" vedľa čísla objednávky ak `is_backorder = true`
+
+**5. `DealerDashboard.tsx` — backorder indikácia:**
+- Badge "Backorder" vedľa objednávky
+
+**6. `DealerOrderDetail.tsx` — prepojenie:**
+- Ak je backorder, zobraziť odkaz na pôvodnú objednávku
+- Ak má objednávka backordery, zobraziť ich
+
+**7. `lib/constants.ts`:**
+- Žiadne zmeny v stavoch — backorder používa existujúce stavy (draft → prijate → potvrdene...) s vlastnou faktúrou
 
 ### Technické detaily
-
-- Faktúra sa ukladá do `invoices/{order_id}/{filename}`
-- Admin note pri pridanom produkte bude "Pridané administrátorom"
-- Pri pridávaní produktu sa použije discount rate dealera podľa jeho skupiny a kategórie produktu
-- Nové order_items sa vytvárajú s `confirmed_quantity = quantity` (keďže ich pridáva admin)
-- `updateConfirmedQuantity` odstráni max limit pre nové položky (nie sú v pôvodnej objednávke)
+- Backorder objednávka dostane vlastné `order_number` cez existujúcu sekvenciu
+- Backorder sa spracuje rovnakým workflow (admin ho potvrdí s vlastnou faktúrou keď bude tovar na sklade)
+- RLS nepotrebuje zmeny — `orders` tabuľka už má správne politiky
+- `parent_order_id` umožní query pre prepojené objednávky
 
