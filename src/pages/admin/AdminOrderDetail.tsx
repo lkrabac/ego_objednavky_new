@@ -341,7 +341,7 @@ export default function AdminOrderDetail() {
             vat_rate: order.vat_rate,
             delivery_address_id: order.delivery_address_id,
             delivery_address_snapshot: order.delivery_address_snapshot,
-            status: "draft" as OrderStatus,
+            status: "prijate" as OrderStatus,
             note: `Backorder k objednávke ${order.order_number}`,
             is_backorder: true,
             parent_order_id: order.id,
