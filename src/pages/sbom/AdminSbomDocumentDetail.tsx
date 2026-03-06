@@ -402,23 +402,13 @@ export default function AdminSbomDocumentDetail() {
                       <DiagramHotspotViewer
                         pdfUrl={pdfUrl}
                         pageIndex={currentPage.page_index}
-                        hotspots={hotspots}
-                        editable
-                        partsCatalog={partsCatalog}
-                        modelKey={(currentPage as any).model_key_from_header || undefined}
-                        onAddHotspot={(hs) => addHotspot.mutate(hs)}
-                        onUpdateHotspot={(id, data) => updateHotspot.mutate({ id, data })}
-                        onDeleteHotspot={(id) => deleteHotspot.mutate(id)}
                       />
                     )}
-                    {/* Hotspot stats */}
-                    <div className="flex gap-3 mt-2 text-xs text-muted-foreground">
-                      <span>Auto: {autoHotspots.length}</span>
-                      <span>Manuálne: {manualHotspots.length}</span>
-                      {currentPage && (currentPage as any).model_key_from_header && (
-                        <span>Model: {(currentPage as any).model_key_from_header}</span>
-                      )}
-                    </div>
+                    {currentPage && (currentPage as any).model_key_from_header && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Model: {(currentPage as any).model_key_from_header}
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
 
