@@ -189,7 +189,7 @@ export default function CreateSbomOrder() {
     mutationFn: async () => {
       if (cart.length === 0) throw new Error("Košík je prázdny");
 
-      const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
+      const cat = categories.find((c) => c.id === selectedCategoryId);
 
       // Create order
       const { data: order, error: orderError } = await supabase
@@ -225,6 +225,18 @@ export default function CreateSbomOrder() {
         new_status: "prijate" as any,
         changed_by: user!.id,
       });
+
+      // Send email notification (fire and forget)
+      const catForEmail = categories.find((c) => c.id === selectedCategoryId);
+      supabase.functions.invoke("notify-sbom-order", {
+        body: {
+          orderNumber: order.order_number,
+          companyName: "Dealer", // profile name not available here easily
+          modelKey: selectedModelKey,
+          categoryName: catForEmail?.name,
+          items: cart.map((i) => ({ article_number: i.article_number, qty: i.qty })),
+        },
+      }).catch(console.error);
 
       return order;
     },
