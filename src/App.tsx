@@ -19,6 +19,14 @@ import DealerManagement from "@/pages/admin/DealerManagement";
 import ProductManagement from "@/pages/admin/ProductManagement";
 import NotFound from "@/pages/NotFound";
 
+// SBOM pages
+import DealerSbomDashboard from "@/pages/sbom/DealerSbomDashboard";
+import CreateSbomOrder from "@/pages/sbom/CreateSbomOrder";
+import DealerSbomOrderDetail from "@/pages/sbom/DealerSbomOrderDetail";
+import AdminSbomDashboard from "@/pages/sbom/AdminSbomDashboard";
+import AdminSbomOrderDetail from "@/pages/sbom/AdminSbomOrderDetail";
+import AdminSbomCategories from "@/pages/sbom/AdminSbomCategories";
+
 const queryClient = new QueryClient();
 
 function RootRedirect() {
@@ -49,11 +57,21 @@ const App = () => (
             <Route path="/dealer/orders/:id/edit" element={<ProtectedRoute requiredRole="dealer"><EditOrder /></ProtectedRoute>} />
             <Route path="/dealer/addresses" element={<ProtectedRoute requiredRole="dealer"><DealerAddresses /></ProtectedRoute>} />
 
+            {/* Dealer SBOM routes */}
+            <Route path="/dealer/sbom" element={<ProtectedRoute requiredRole="dealer"><DealerSbomDashboard /></ProtectedRoute>} />
+            <Route path="/dealer/sbom/orders/new" element={<ProtectedRoute requiredRole="dealer"><CreateSbomOrder /></ProtectedRoute>} />
+            <Route path="/dealer/sbom/orders/:id" element={<ProtectedRoute requiredRole="dealer"><DealerSbomOrderDetail /></ProtectedRoute>} />
+
             {/* Admin routes */}
             <Route path="/admin" element={<ProtectedRoute requiredRole="admin"><AdminDashboard /></ProtectedRoute>} />
             <Route path="/admin/orders/:id" element={<ProtectedRoute requiredRole="admin"><AdminOrderDetail /></ProtectedRoute>} />
             <Route path="/admin/dealers" element={<ProtectedRoute requiredRole="admin"><DealerManagement /></ProtectedRoute>} />
             <Route path="/admin/products" element={<ProtectedRoute requiredRole="admin"><ProductManagement /></ProtectedRoute>} />
+
+            {/* Admin SBOM routes */}
+            <Route path="/admin/sbom" element={<ProtectedRoute requiredRole="admin"><AdminSbomDashboard /></ProtectedRoute>} />
+            <Route path="/admin/sbom/orders/:id" element={<ProtectedRoute requiredRole="admin"><AdminSbomOrderDetail /></ProtectedRoute>} />
+            <Route path="/admin/sbom/categories" element={<ProtectedRoute requiredRole="admin"><AdminSbomCategories /></ProtectedRoute>} />
 
             <Route path="*" element={<NotFound />} />
           </Routes>
