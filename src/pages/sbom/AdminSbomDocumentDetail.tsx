@@ -132,68 +132,7 @@ export default function AdminSbomDocumentDetail() {
   const filteredPages = showNeedsReviewOnly ? pages.filter(p => (p as any).needs_review) : pages;
   const currentPage = filteredPages[currentPageIndex];
 
-  // Fetch hotspots for current page
-  const { data: hotspots = [] } = useQuery({
-    queryKey: ["sbom-hotspots", currentPage?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sbom_diagram_hotspots")
-        .select("*")
-        .eq("diagram_page_id", currentPage!.id);
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!currentPage?.id,
-  });
-
-  const autoHotspots = hotspots.filter(h => h.source !== "manual");
-  const manualHotspots = hotspots.filter(h => h.source === "manual");
   const needsReviewPages = pages.filter(p => (p as any).needs_review);
-
-  // Hotspot mutations
-  const addHotspot = useMutation({
-    mutationFn: async (hs: { article_number: string; x_norm: number; y_norm: number; w_norm: number; h_norm: number }) => {
-      const { error } = await supabase.from("sbom_diagram_hotspots").insert({
-        diagram_page_id: currentPage!.id,
-        article_number: hs.article_number,
-        x_norm: hs.x_norm,
-        y_norm: hs.y_norm,
-        w_norm: hs.w_norm,
-        h_norm: hs.h_norm,
-        source: "manual" as any,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["sbom-hotspots", currentPage?.id] });
-      toast.success("Hotspot pridaný");
-    },
-    onError: (err: any) => toast.error(err.message),
-  });
-
-  const updateHotspot = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: any }) => {
-      const { error } = await supabase.from("sbom_diagram_hotspots").update(data).eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["sbom-hotspots", currentPage?.id] });
-      toast.success("Hotspot upravený");
-    },
-    onError: (err: any) => toast.error(err.message),
-  });
-
-  const deleteHotspot = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("sbom_diagram_hotspots").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["sbom-hotspots", currentPage?.id] });
-      toast.success("Hotspot zmazaný");
-    },
-    onError: (err: any) => toast.error(err.message),
-  });
 
   // Reprocess document
   const handleReprocess = async () => {
@@ -463,23 +402,13 @@ export default function AdminSbomDocumentDetail() {
                       <DiagramHotspotViewer
                         pdfUrl={pdfUrl}
                         pageIndex={currentPage.page_index}
-                        hotspots={hotspots}
-                        editable
-                        partsCatalog={partsCatalog}
-                        modelKey={(currentPage as any).model_key_from_header || undefined}
-                        onAddHotspot={(hs) => addHotspot.mutate(hs)}
-                        onUpdateHotspot={(id, data) => updateHotspot.mutate({ id, data })}
-                        onDeleteHotspot={(id) => deleteHotspot.mutate(id)}
                       />
                     )}
-                    {/* Hotspot stats */}
-                    <div className="flex gap-3 mt-2 text-xs text-muted-foreground">
-                      <span>Auto: {autoHotspots.length}</span>
-                      <span>Manuálne: {manualHotspots.length}</span>
-                      {currentPage && (currentPage as any).model_key_from_header && (
-                        <span>Model: {(currentPage as any).model_key_from_header}</span>
-                      )}
-                    </div>
+                    {currentPage && (currentPage as any).model_key_from_header && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Model: {(currentPage as any).model_key_from_header}
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
 

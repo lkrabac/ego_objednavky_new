@@ -18,9 +18,22 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, ArrowRight, ShoppingCart, Trash2, Plus, Minus, ChevronLeft, ChevronRight, Send, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShoppingCart, Trash2, Plus, Minus, ChevronLeft, ChevronRight, Send, Search, ChevronDown, ChevronUp } from "lucide-react";
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -54,14 +67,10 @@ export default function CreateSbomOrder() {
   const [note, setNote] = useState("");
   const [snSearch, setSnSearch] = useState("");
 
-  // Hotspot click popup
-  const [hotspotPopup, setHotspotPopup] = useState(false);
-  const [popupArticle, setPopupArticle] = useState("");
-  const [popupQty, setPopupQty] = useState(1);
-  const [popupDiagramCode, setPopupDiagramCode] = useState<string | null>(null);
-  const [popupPageIndex, setPopupPageIndex] = useState<number | null>(null);
-  const [popupDescription, setPopupDescription] = useState("");
-  const [popupPartNumber, setPopupPartNumber] = useState("");
+  // Quick-add state
+  const [quickAddNumber, setQuickAddNumber] = useState("");
+  const [quickAddQty, setQuickAddQty] = useState(1);
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   // Fetch categories
   const { data: categories = [] } = useQuery({
@@ -148,6 +157,12 @@ export default function CreateSbomOrder() {
     enabled: !!selectedDocumentId,
   });
 
+  // Parts for selected model
+  const modelParts = useMemo(() => {
+    if (!selectedModelKey) return partsCatalog;
+    return partsCatalog.filter((p: any) => p.model_key === selectedModelKey);
+  }, [partsCatalog, selectedModelKey]);
+
   // Filter pages by selected model (diagram pages only)
   const selectedSection = sections.find((s) => s.model_key === selectedModelKey);
   const pages = selectedSection
@@ -160,20 +175,6 @@ export default function CreateSbomOrder() {
     : allPages.filter(p => (p as any).page_type === "diagram" || !(p as any).page_type);
 
   const currentPage = pages[currentPageIndex];
-
-  // Fetch hotspots for current page
-  const { data: hotspots = [] } = useQuery({
-    queryKey: ["sbom-hotspots", currentPage?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sbom_diagram_hotspots")
-        .select("*")
-        .eq("diagram_page_id", currentPage!.id);
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!currentPage?.id,
-  });
 
   // PDF URL
   const selectedDoc = documents.find((d) => d.id === selectedDocumentId);
@@ -194,30 +195,58 @@ export default function CreateSbomOrder() {
     });
   }, [modelIndex, snSearch]);
 
+  // Quick-add handler
+  const handleQuickAdd = () => {
+    const num = quickAddNumber.trim();
+    if (!num) return;
+
+    const catalogMatch = modelParts.find(
+      (p: any) => String(p.article_number).trim() === num
+    );
+
+    if (!catalogMatch) {
+      toast.error(`Diel s číslom ${num} nebol nájdený v katalógu pre tento model`);
+      return;
+    }
+
+    addItemToCart({
+      article_number: num,
+      qty: quickAddQty,
+      diagram_code: currentPage?.diagram_code || null,
+      page_index: currentPage?.page_index ?? null,
+      description: (catalogMatch as any).description || undefined,
+      part_number: (catalogMatch as any).part_number || undefined,
+    });
+
+    setQuickAddNumber("");
+    setQuickAddQty(1);
+  };
+
+  // Add from catalog table
+  const handleAddFromCatalog = (part: any) => {
+    addItemToCart({
+      article_number: part.article_number,
+      qty: part.default_qty || 1,
+      diagram_code: null,
+      page_index: null,
+      description: part.description || undefined,
+      part_number: part.part_number || undefined,
+    });
+  };
+
   // Cart helpers
-  const addToCart = () => {
-    if (!popupArticle.trim()) return;
+  const addItemToCart = (item: CartItem) => {
     setCart((prev) => {
-      const existing = prev.find((i) => i.article_number === popupArticle.trim());
+      const existing = prev.find((i) => i.article_number === item.article_number);
       if (existing) {
         return prev.map((i) =>
-          i.article_number === popupArticle.trim() ? { ...i, qty: i.qty + popupQty } : i
+          i.article_number === item.article_number ? { ...i, qty: i.qty + item.qty } : i
         );
       }
-      return [
-        ...prev,
-        {
-          article_number: popupArticle.trim(),
-          qty: popupQty,
-          diagram_code: popupDiagramCode,
-          page_index: popupPageIndex,
-          description: popupDescription || undefined,
-          part_number: popupPartNumber || undefined,
-        },
-      ];
+      return [...prev, item];
     });
-    setHotspotPopup(false);
-    toast.success(`${popupArticle.trim()} pridané do košíka`);
+    const label = item.part_number ? `${item.article_number} (${item.part_number})` : item.article_number;
+    toast.success(`${label} pridané do košíka`);
   };
 
   const removeFromCart = (article: string) => {
@@ -229,30 +258,11 @@ export default function CreateSbomOrder() {
     setCart((prev) => prev.map((i) => (i.article_number === article ? { ...i, qty } : i)));
   };
 
-  // Handle hotspot click — lookup parts catalog
-  const handleHotspotClick = (hs: any) => {
-    const normalizedArticle = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
-    
-    // Lookup in parts catalog
-    const catalogMatch = partsCatalog.find(
-      (p: any) => p.article_number === normalizedArticle && (!selectedModelKey || p.model_key === selectedModelKey)
-    );
-
-    setPopupArticle(normalizedArticle);
-    setPopupQty(catalogMatch?.default_qty || 1);
-    setPopupDescription(catalogMatch?.description || "");
-    setPopupPartNumber(catalogMatch?.part_number || "");
-    setPopupDiagramCode(currentPage?.diagram_code || null);
-    setPopupPageIndex(currentPage?.page_index ?? null);
-    setHotspotPopup(true);
-  };
-
   // Submit order
   const submitOrder = useMutation({
     mutationFn: async () => {
       if (cart.length === 0) throw new Error("Košík je prázdny");
 
-      // Create order
       const { data: order, error: orderError } = await supabase
         .from("sbom_orders")
         .insert({
@@ -268,7 +278,6 @@ export default function CreateSbomOrder() {
 
       if (orderError) throw orderError;
 
-      // Insert items
       const items = cart.map((item) => ({
         sbom_order_id: order.id,
         article_number: item.article_number,
@@ -280,14 +289,12 @@ export default function CreateSbomOrder() {
       const { error: itemsError } = await supabase.from("sbom_order_items").insert(items);
       if (itemsError) throw itemsError;
 
-      // Insert status history
       await supabase.from("sbom_order_status_history").insert({
         sbom_order_id: order.id,
         new_status: "prijate" as any,
         changed_by: user!.id,
       });
 
-      // Send email notification
       supabase.functions.invoke("notify-sbom-order", {
         body: {
           orderNumber: order.order_number,
@@ -394,7 +401,7 @@ export default function CreateSbomOrder() {
           </Card>
         )}
 
-        {/* Step: Model — now uses model index with SN lookup */}
+        {/* Step: Model */}
         {step === "model" && (
           <Card>
             <CardHeader>
@@ -469,9 +476,7 @@ export default function CreateSbomOrder() {
                                   ? "border-primary bg-primary/5"
                                   : "border-border hover:border-primary/50"
                               } ${!matchingSection ? "opacity-60" : ""}`}
-                              onClick={() => {
-                                setSelectedModelKey(modelKey);
-                              }}
+                              onClick={() => setSelectedModelKey(modelKey)}
                             >
                               <span className="font-medium">{m.model}</span>
                               {m.version && <span className="text-muted-foreground ml-1">v{m.version}</span>}
@@ -490,7 +495,6 @@ export default function CreateSbomOrder() {
                       </div>
                     </div>
                   ) : sections.length > 0 ? (
-                    /* Fallback to model sections if no index */
                     <div>
                       <Label>Model</Label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-2">
@@ -538,6 +542,7 @@ export default function CreateSbomOrder() {
         {/* Step: Diagram browser */}
         {step === "diagram" && pdfUrl && (
           <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
+            {/* Left: PDF viewer */}
             <div className="xl:col-span-3 space-y-3">
               <Card>
                 <CardHeader className="pb-2">
@@ -576,10 +581,6 @@ export default function CreateSbomOrder() {
                     <DiagramHotspotViewer
                       pdfUrl={pdfUrl}
                       pageIndex={currentPage.page_index}
-                      hotspots={hotspots}
-                      partsCatalog={partsCatalog}
-                      modelKey={selectedModelKey}
-                      onHotspotClick={handleHotspotClick}
                     />
                   )}
                 </CardContent>
@@ -595,8 +596,60 @@ export default function CreateSbomOrder() {
               </div>
             </div>
 
-            {/* Cart sidebar */}
+            {/* Right sidebar: Quick-add + Cart + Parts catalog */}
             <div className="space-y-3">
+              {/* Quick-add by number */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Rýchle pridanie</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Zadajte číslo z diagramu a diel sa automaticky pridá do košíka.
+                  </p>
+                  <div className="space-y-2">
+                    <div>
+                      <Label className="text-xs">Číslo z diagramu</Label>
+                      <Input
+                        value={quickAddNumber}
+                        onChange={(e) => setQuickAddNumber(e.target.value)}
+                        placeholder="napr. 35"
+                        onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Množstvo</Label>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline" size="icon" className="h-8 w-8"
+                          onClick={() => setQuickAddQty((q) => Math.max(1, q - 1))}
+                        >
+                          <Minus className="h-3 w-3" />
+                        </Button>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={quickAddQty}
+                          onChange={(e) => setQuickAddQty(Math.max(1, parseInt(e.target.value) || 1))}
+                          className="w-16 text-center h-8"
+                        />
+                        <Button
+                          variant="outline" size="icon" className="h-8 w-8"
+                          onClick={() => setQuickAddQty((q) => q + 1)}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </div>
+                    <Button className="w-full" size="sm" onClick={handleQuickAdd} disabled={!quickAddNumber.trim()}>
+                      <Plus className="mr-1 h-4 w-4" />
+                      Pridať diel
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Cart */}
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -607,24 +660,29 @@ export default function CreateSbomOrder() {
                 <CardContent>
                   {cart.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      Kliknite na hotspot na diagrame pre pridanie dielu.
+                      Použite rýchle pridanie alebo katalóg dielov nižšie.
                     </p>
                   ) : (
-                    <div className="space-y-2 max-h-96 overflow-y-auto">
+                    <div className="space-y-2 max-h-64 overflow-y-auto">
                       {cart.map((item) => (
                         <div
                           key={item.article_number}
                           className="flex items-center justify-between p-2 rounded border border-border text-sm"
                         >
-                          <div>
-                            <span className="font-medium">{item.article_number}</span>
+                          <div className="min-w-0">
+                            <span className="font-medium">#{item.article_number}</span>
+                            {item.part_number && (
+                              <span className="block text-xs text-muted-foreground truncate">
+                                {item.part_number}
+                              </span>
+                            )}
                             {item.description && (
                               <span className="block text-xs text-muted-foreground truncate max-w-[120px]">
                                 {item.description}
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 shrink-0">
                             <Button
                               variant="ghost" size="icon" className="h-6 w-6"
                               onClick={() => updateCartQty(item.article_number, item.qty - 1)}
@@ -651,6 +709,66 @@ export default function CreateSbomOrder() {
                   )}
                 </CardContent>
               </Card>
+
+              {/* Parts catalog collapsible */}
+              <Collapsible open={catalogOpen} onOpenChange={setCatalogOpen}>
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CollapsibleTrigger asChild>
+                      <button className="flex items-center justify-between w-full text-left">
+                        <CardTitle className="text-base">
+                          Katalóg dielov ({modelParts.length})
+                        </CardTitle>
+                        {catalogOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                      </button>
+                    </CollapsibleTrigger>
+                  </CardHeader>
+                  <CollapsibleContent>
+                    <CardContent>
+                      {modelParts.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          Žiadne diely pre tento model.
+                        </p>
+                      ) : (
+                        <div className="max-h-80 overflow-y-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead className="w-12">#</TableHead>
+                                <TableHead>Part Number</TableHead>
+                                <TableHead>Popis</TableHead>
+                                <TableHead className="w-12"></TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {modelParts.map((p: any) => {
+                                const inCart = cart.some(c => c.article_number === p.article_number);
+                                return (
+                                  <TableRow key={p.id} className={inCart ? "bg-primary/5" : ""}>
+                                    <TableCell className="font-medium">{p.article_number}</TableCell>
+                                    <TableCell className="text-xs">{p.part_number || "—"}</TableCell>
+                                    <TableCell className="text-xs max-w-[120px] truncate">{p.description || "—"}</TableCell>
+                                    <TableCell>
+                                      <Button
+                                        variant={inCart ? "secondary" : "ghost"}
+                                        size="icon"
+                                        className="h-7 w-7"
+                                        onClick={() => handleAddFromCatalog(p)}
+                                      >
+                                        <Plus className="h-3 w-3" />
+                                      </Button>
+                                    </TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </CardContent>
+                  </CollapsibleContent>
+                </Card>
+              </Collapsible>
             </div>
           </div>
         )}
@@ -692,20 +810,15 @@ export default function CreateSbomOrder() {
                       className="flex items-center justify-between p-2 rounded border border-border text-sm"
                     >
                       <div>
-                        <span className="font-medium">{item.article_number}</span>
-                        {item.description && (
-                          <span className="text-xs text-muted-foreground ml-2">{item.description}</span>
-                        )}
+                        <span className="font-medium">#{item.article_number}</span>
                         {item.part_number && (
-                          <span className="text-xs text-muted-foreground ml-1">[{item.part_number}]</span>
+                          <span className="text-xs text-muted-foreground ml-2">[{item.part_number}]</span>
+                        )}
+                        {item.description && (
+                          <span className="text-xs text-muted-foreground ml-1">{item.description}</span>
                         )}
                       </div>
-                      <div className="flex items-center gap-3">
-                        {item.diagram_code && (
-                          <span className="text-xs text-muted-foreground">Diagram {item.diagram_code}</span>
-                        )}
-                        <span>×{item.qty}</span>
-                      </div>
+                      <span>×{item.qty}</span>
                     </div>
                   ))}
                 </div>
@@ -728,66 +841,6 @@ export default function CreateSbomOrder() {
         )}
       </div>
 
-      {/* Hotspot click popup — with parts catalog info */}
-      <Dialog open={hotspotPopup} onOpenChange={setHotspotPopup}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Pridať diel do objednávky</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <Label>Číslo dielu</Label>
-              <Input value={popupArticle} readOnly className="bg-muted" />
-            </div>
-            {popupPartNumber && (
-              <div>
-                <Label>Part Number</Label>
-                <Input value={popupPartNumber} readOnly className="bg-muted" />
-              </div>
-            )}
-            {popupDescription && (
-              <div>
-                <Label>Popis</Label>
-                <Input value={popupDescription} readOnly className="bg-muted" />
-              </div>
-            )}
-            <div>
-              <Label>Množstvo</Label>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline" size="icon"
-                  onClick={() => setPopupQty((q) => Math.max(1, q - 1))}
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <Input
-                  type="number"
-                  min={1}
-                  value={popupQty}
-                  onChange={(e) => setPopupQty(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="w-20 text-center"
-                />
-                <Button
-                  variant="outline" size="icon"
-                  onClick={() => setPopupQty((q) => q + 1)}
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">Zrušiť</Button>
-            </DialogClose>
-            <Button onClick={addToCart}>
-              <ShoppingCart className="mr-2 h-4 w-4" />
-              Pridať do košíka
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* Cart dialog */}
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
         <DialogContent className="max-w-md">
@@ -805,7 +858,10 @@ export default function CreateSbomOrder() {
                     className="flex items-center justify-between p-2 rounded border border-border text-sm"
                   >
                     <div>
-                      <span className="font-medium">{item.article_number}</span>
+                      <span className="font-medium">#{item.article_number}</span>
+                      {item.part_number && (
+                        <span className="block text-xs text-muted-foreground">{item.part_number}</span>
+                      )}
                       {item.description && (
                         <span className="block text-xs text-muted-foreground">{item.description}</span>
                       )}
