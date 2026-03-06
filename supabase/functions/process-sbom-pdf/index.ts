@@ -352,144 +352,116 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
       console.error("AI structure extraction error:", aiErr);
     }
 
-    // --- Step 2: Extract parts catalog from parts-table pages (per-page, batched) ---
-    try {
-      const { data: ptPages } = await adminClient
-        .from("sbom_diagram_pages")
-        .select("*")
-        .eq("document_id", document_id)
-        .eq("page_type", "parts_table")
-        .order("page_index");
+    // --- Steps 2 & 3: Run parts extraction and hotspot detection IN PARALLEL ---
+    const { data: allPagesForSteps } = await adminClient
+      .from("sbom_diagram_pages")
+      .select("*")
+      .eq("document_id", document_id)
+      .order("page_index");
 
-      if (ptPages && ptPages.length > 0) {
-        console.log(`Step 2: Extracting parts from ${ptPages.length} parts-table pages (per-page)...`);
+    const ptPages = allPagesForSteps?.filter(p => p.page_type === "parts_table") || [];
+    const diagramPages2 = allPagesForSteps?.filter(p => p.page_type === "diagram") || [];
 
-        const extractPartsFromPage = async (page: any) => {
-          const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, page.page_index);
-          console.log(`Extracting parts from page ${page.page_index} (data URL length: ${pageDataUrl.length})`);
+    console.log(`Step 2+3 parallel: ${ptPages.length} parts pages, ${diagramPages2.length} diagram pages`);
 
-          const partsResult = await callAI(
-            lovableApiKey,
-            [
-              {
-                role: "system",
-                content: `You are extracting parts catalog data from a single SBOM parts-table page.
+    // Parts extraction function
+    const extractPartsFromPage = async (page: any) => {
+      try {
+        const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, page.page_index);
+
+        const partsResult = await callAI(
+          lovableApiKey,
+          [
+            {
+              role: "system",
+              content: `You are extracting parts catalog data from a single SBOM parts-table page.
 Extract all rows from the parts table on this page.
 Each row typically has: # (article number / diagram reference like 1, 2, 201-1), Article Number (actual part number like 3660814001), Description, Qty, Replacement, Technical Notes.
 The model_key should be extracted from the page header (pattern: MODEL_KEY | Page N).`,
-              },
-              {
-                role: "user",
-                content: [
-                  {
-                    type: "text",
-                    text: `Extract ALL parts catalog rows from this single parts-table page.
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: `Extract ALL parts catalog rows from this single parts-table page.
 For each part, extract: article_number (the # column / diagram reference number), part_number (the Article Number column), description, default_qty, replacement, technical_notes.
 Also extract the model_key from the page header.`,
-                  },
-                  {
-                    type: "image_url",
-                    image_url: { url: pageDataUrl },
-                  },
-                ],
-              },
-            ],
-            [
-              {
-                type: "function",
-                function: {
-                  name: "extract_parts",
-                  description: "Extract parts catalog items from a parts table page",
-                  parameters: {
-                    type: "object",
-                    properties: {
-                      parts: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: {
-                            model_key: { type: "string" },
-                            article_number: { type: "string" },
-                            part_number: { type: "string" },
-                            description: { type: "string" },
-                            default_qty: { type: "integer" },
-                            replacement: { type: "string" },
-                            technical_notes: { type: "string" },
-                          },
-                          required: ["model_key", "article_number"],
+                },
+                {
+                  type: "image_url",
+                  image_url: { url: pageDataUrl },
+                },
+              ],
+            },
+          ],
+          [
+            {
+              type: "function",
+              function: {
+                name: "extract_parts",
+                description: "Extract parts catalog items from a parts table page",
+                parameters: {
+                  type: "object",
+                  properties: {
+                    parts: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          model_key: { type: "string" },
+                          article_number: { type: "string" },
+                          part_number: { type: "string" },
+                          description: { type: "string" },
+                          default_qty: { type: "integer" },
+                          replacement: { type: "string" },
+                          technical_notes: { type: "string" },
                         },
+                        required: ["model_key", "article_number"],
                       },
                     },
-                    required: ["parts"],
                   },
+                  required: ["parts"],
                 },
               },
-            ],
-            { type: "function", function: { name: "extract_parts" } },
-            "google/gemini-2.5-flash"
-          );
+            },
+          ],
+          { type: "function", function: { name: "extract_parts" } },
+          "google/gemini-2.5-flash"
+        );
 
-          if (partsResult.parts?.length > 0) {
-            const partRows = partsResult.parts.map((p: any) => ({
-              document_id,
-              model_key: p.model_key,
-              article_number: String(p.article_number).replace(/\s+/g, "").replace(/–/g, "-"),
-              part_number: p.part_number || null,
-              description: p.description || null,
-              default_qty: p.default_qty || 1,
-              replacement: p.replacement || null,
-              technical_notes: p.technical_notes || null,
-              source_page_index: page.page_index,
-            }));
+        if (partsResult.parts?.length > 0) {
+          const partRows = partsResult.parts.map((p: any) => ({
+            document_id,
+            model_key: p.model_key,
+            article_number: String(p.article_number).replace(/\s+/g, "").replace(/–/g, "-"),
+            part_number: p.part_number || null,
+            description: p.description || null,
+            default_qty: p.default_qty || 1,
+            replacement: p.replacement || null,
+            technical_notes: p.technical_notes || null,
+            source_page_index: page.page_index,
+          }));
 
-            await adminClient.from("sbom_parts_catalog_items").insert(partRows);
-            console.log(`Page ${page.page_index}: inserted ${partRows.length} parts`);
-            return partRows.length;
-          }
-          return 0;
-        };
-
-        // Process in batches of 5
-        let totalParts = 0;
-        for (let i = 0; i < ptPages.length; i += 5) {
-          const batch = ptPages.slice(i, i + 5);
-          const results = await Promise.allSettled(batch.map(p => extractPartsFromPage(p)));
-          for (const r of results) {
-            if (r.status === "fulfilled") totalParts += r.value;
-            else console.error("Parts extraction batch item error:", r.reason);
-          }
+          await adminClient.from("sbom_parts_catalog_items").insert(partRows);
+          console.log(`Page ${page.page_index}: inserted ${partRows.length} parts`);
         }
-        console.log(`Step 2 complete: ${totalParts} total parts extracted`);
-      } else {
-        console.log("Step 2: No parts-table pages found, skipping parts extraction");
+      } catch (err) {
+        console.error(`Parts extraction error page ${page.page_index}:`, err);
       }
-    } catch (partsErr) {
-      console.error("AI parts extraction error:", partsErr);
-    }
+    };
 
-    // --- Step 3: Auto-detect hotspots on diagram pages (parallel batches of 5) ---
-    try {
-      const { data: diagramPages2 } = await adminClient
-        .from("sbom_diagram_pages")
-        .select("*")
-        .eq("document_id", document_id)
-        .eq("page_type", "diagram")
-        .order("page_index");
+    // Hotspot detection function
+    const processHotspotPage = async (dp: any) => {
+      try {
+        const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, dp.page_index);
 
-      if (diagramPages2 && diagramPages2.length > 0) {
-        console.log(`Step 3: Detecting hotspots on ${diagramPages2.length} diagram pages (batched)...`);
-
-        const processHotspotPage = async (dp: any) => {
-          try {
-            const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, dp.page_index);
-            console.log(`Processing hotspots for page ${dp.page_index} (data URL length: ${pageDataUrl.length})`);
-
-            const hsResult = await callAI(
-              lovableApiKey,
-              [
-                {
-                  role: "system",
-                  content: `You are detecting article number labels in SBOM exploded-view diagrams.
+        const hsResult = await callAI(
+          lovableApiKey,
+          [
+            {
+              role: "system",
+              content: `You are detecting article number labels in SBOM exploded-view diagrams.
 Look for numeric labels/callouts in the diagram that reference parts (like 1, 2, 3, 12, 201-1, 202-33, 201-401).
 
 CRITICAL COORDINATE INSTRUCTIONS:
@@ -501,13 +473,13 @@ CRITICAL COORDINATE INSTRUCTIONS:
 
 Article numbers can be: single digits (1, 2, 12), dash-separated (201-1, 202-33, 201-401).
 Do NOT include page numbers, SN numbers, model names, or other non-article-number text.`,
-                },
+            },
+            {
+              role: "user",
+              content: [
                 {
-                  role: "user",
-                  content: [
-                    {
-                      type: "text",
-                      text: `Detect ALL article number labels/callouts on this SBOM diagram page.
+                  type: "text",
+                  text: `Detect ALL article number labels/callouts on this SBOM diagram page.
 
 Return bounding boxes as normalized coordinates (x, y, w, h) where:
 - x = left edge position as fraction of TOTAL page width (0 to 1)
@@ -517,109 +489,109 @@ Return bounding boxes as normalized coordinates (x, y, w, h) where:
 - The coordinate system covers the ENTIRE page from corner to corner, including margins and headers.
 
 Make the bounding boxes slightly larger than the text to ensure the number is fully contained within the box.`,
-                    },
-                    {
-                      type: "image_url",
-                      image_url: { url: pageDataUrl },
-                    },
-                  ],
+                },
+                {
+                  type: "image_url",
+                  image_url: { url: pageDataUrl },
                 },
               ],
-              [
-                {
-                  type: "function",
-                  function: {
-                    name: "detect_hotspots",
-                    description: "Detect article number hotspots in diagram",
-                    parameters: {
-                      type: "object",
-                      properties: {
-                        hotspots: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              article_number: { type: "string" },
-                              x_norm: { type: "number", description: "Left edge as fraction of total page width (0-1)" },
-                              y_norm: { type: "number", description: "Top edge as fraction of total page height (0-1)" },
-                              w_norm: { type: "number", description: "Width as fraction of total page width (0-1)" },
-                              h_norm: { type: "number", description: "Height as fraction of total page height (0-1)" },
-                              confidence: { type: "number", description: "0-1 confidence score" },
-                            },
-                            required: ["article_number", "x_norm", "y_norm", "w_norm", "h_norm"],
-                          },
+            },
+          ],
+          [
+            {
+              type: "function",
+              function: {
+                name: "detect_hotspots",
+                description: "Detect article number hotspots in diagram",
+                parameters: {
+                  type: "object",
+                  properties: {
+                    hotspots: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          article_number: { type: "string" },
+                          x_norm: { type: "number", description: "Left edge as fraction of total page width (0-1)" },
+                          y_norm: { type: "number", description: "Top edge as fraction of total page height (0-1)" },
+                          w_norm: { type: "number", description: "Width as fraction of total page width (0-1)" },
+                          h_norm: { type: "number", description: "Height as fraction of total page height (0-1)" },
+                          confidence: { type: "number", description: "0-1 confidence score" },
                         },
+                        required: ["article_number", "x_norm", "y_norm", "w_norm", "h_norm"],
                       },
-                      required: ["hotspots"],
                     },
                   },
+                  required: ["hotspots"],
                 },
-              ],
-              { type: "function", function: { name: "detect_hotspots" } },
-              "google/gemini-2.5-pro"
-            );
+              },
+            },
+          ],
+          { type: "function", function: { name: "detect_hotspots" } },
+          "google/gemini-2.5-pro"
+        );
 
-            if (hsResult.hotspots?.length > 0) {
-              const seen = new Map<string, any>();
-              const PAD = 0.005; // Add small padding to each box
-              for (const hs of hsResult.hotspots) {
-                const articleNum = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
-                if (!/^\d+(-\d+)?$/.test(articleNum)) continue;
+        if (hsResult.hotspots?.length > 0) {
+          const seen = new Map<string, any>();
+          const PAD = 0.005;
+          for (const hs of hsResult.hotspots) {
+            const articleNum = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
+            if (!/^\d+(-\d+)?$/.test(articleNum)) continue;
 
-                const key = `${articleNum}_${Math.round(hs.x_norm * 10)}_${Math.round(hs.y_norm * 10)}`;
-                if (!seen.has(key) || (hs.confidence || 0.8) > (seen.get(key).confidence || 0.8)) {
-                  seen.set(key, {
-                    diagram_page_id: dp.id,
-                    article_number: articleNum,
-                    x_norm: Math.max(0, Math.min(1, hs.x_norm - PAD)),
-                    y_norm: Math.max(0, Math.min(1, hs.y_norm - PAD)),
-                    w_norm: Math.max(0.015, Math.min(0.3, hs.w_norm + PAD * 2)),
-                    h_norm: Math.max(0.015, Math.min(0.3, hs.h_norm + PAD * 2)),
-                    source: "auto_vision",
-                    confidence: hs.confidence ?? 0.8,
-                  });
-                }
-              }
-
-              const hotspotRows = Array.from(seen.values());
-              if (hotspotRows.length > 0) {
-                await adminClient.from("sbom_diagram_hotspots").insert(hotspotRows);
-                console.log(`Page ${dp.page_index}: inserted ${hotspotRows.length} hotspots`);
-              }
-
-              const avgConf = hotspotRows.reduce((s, h) => s + (h.confidence || 0), 0) / hotspotRows.length;
-              if (hotspotRows.length < 3 || avgConf < 0.6) {
-                await adminClient
-                  .from("sbom_diagram_pages")
-                  .update({ needs_review: true })
-                  .eq("id", dp.id);
-              }
-            } else {
-              console.log(`Page ${dp.page_index}: no hotspots detected, marking for review`);
-              await adminClient
-                .from("sbom_diagram_pages")
-                .update({ needs_review: true })
-                .eq("id", dp.id);
+            const key = `${articleNum}_${Math.round(hs.x_norm * 10)}_${Math.round(hs.y_norm * 10)}`;
+            if (!seen.has(key) || (hs.confidence || 0.8) > (seen.get(key).confidence || 0.8)) {
+              seen.set(key, {
+                diagram_page_id: dp.id,
+                article_number: articleNum,
+                x_norm: Math.max(0, Math.min(1, hs.x_norm - PAD)),
+                y_norm: Math.max(0, Math.min(1, hs.y_norm - PAD)),
+                w_norm: Math.max(0.015, Math.min(0.3, hs.w_norm + PAD * 2)),
+                h_norm: Math.max(0.015, Math.min(0.3, hs.h_norm + PAD * 2)),
+                source: "auto_vision",
+                confidence: hs.confidence ?? 0.8,
+              });
             }
-          } catch (hsErr) {
-            console.error(`Hotspot detection error for page ${dp.page_index}:`, hsErr);
+          }
+
+          const hotspotRows = Array.from(seen.values());
+          if (hotspotRows.length > 0) {
+            await adminClient.from("sbom_diagram_hotspots").insert(hotspotRows);
+            console.log(`Page ${dp.page_index}: inserted ${hotspotRows.length} hotspots`);
+          }
+
+          const avgConf = hotspotRows.reduce((s, h) => s + (h.confidence || 0), 0) / hotspotRows.length;
+          if (hotspotRows.length < 3 || avgConf < 0.6) {
             await adminClient
               .from("sbom_diagram_pages")
               .update({ needs_review: true })
               .eq("id", dp.id);
           }
-        };
-
-        // Process in batches of 5
-        for (let i = 0; i < diagramPages2.length; i += 5) {
-          const batch = diagramPages2.slice(i, i + 5);
-          console.log(`Hotspot batch ${Math.floor(i / 5) + 1}/${Math.ceil(diagramPages2.length / 5)}: pages ${batch.map(b => b.page_index).join(", ")}`);
-          await Promise.allSettled(batch.map(dp => processHotspotPage(dp)));
+        } else {
+          console.log(`Page ${dp.page_index}: no hotspots detected, marking for review`);
+          await adminClient
+            .from("sbom_diagram_pages")
+            .update({ needs_review: true })
+            .eq("id", dp.id);
         }
-        console.log("Step 3 complete: all hotspot batches processed");
+      } catch (hsErr) {
+        console.error(`Hotspot detection error for page ${dp.page_index}:`, hsErr);
+        await adminClient
+          .from("sbom_diagram_pages")
+          .update({ needs_review: true })
+          .eq("id", dp.id);
       }
-    } catch (hotspotErr) {
-      console.error("Hotspot detection batch error:", hotspotErr);
+    };
+
+    // Build ALL tasks (parts + hotspots) and process in mixed batches of 5
+    const allTasks: (() => Promise<void>)[] = [
+      ...diagramPages2.map(dp => () => processHotspotPage(dp)),
+      ...ptPages.map(p => () => extractPartsFromPage(p)),
+    ];
+
+    for (let i = 0; i < allTasks.length; i += 5) {
+      const batch = allTasks.slice(i, i + 5);
+      console.log(`Mixed batch ${Math.floor(i / 5) + 1}/${Math.ceil(allTasks.length / 5)}`);
+      await Promise.allSettled(batch.map(fn => fn()));
     }
 
     // Update status to ready
