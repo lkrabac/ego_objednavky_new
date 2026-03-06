@@ -352,7 +352,7 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
       console.error("AI structure extraction error:", aiErr);
     }
 
-    // --- Step 2: Extract parts catalog from parts-table pages ---
+    // --- Step 2: Extract parts catalog from parts-table pages (per-page, batched) ---
     try {
       const { data: ptPages } = await adminClient
         .from("sbom_diagram_pages")
@@ -362,89 +362,104 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
         .order("page_index");
 
       if (ptPages && ptPages.length > 0) {
-        console.log(`Step 2: Extracting parts from ${ptPages.length} parts-table pages...`);
-        const pageIndices = ptPages.map(p => p.page_index);
+        console.log(`Step 2: Extracting parts from ${ptPages.length} parts-table pages (per-page)...`);
 
-        const partsResult = await callAI(
-          lovableApiKey,
-          [
-            {
-              role: "system",
-              content: `You are extracting parts catalog data from SBOM parts-table pages. Extract all rows from the parts tables.
-Each row typically has: # (article number), Article Number (part number), Description, Qty, Replacement, Technical Notes.
-The article number (first column "#") is the diagram reference number (like 1, 2, 201-1, 202-33).
-The "Article Number" column contains the actual part number (like 3660814001).`,
-            },
-            {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text: `Extract ALL parts catalog rows from pages ${pageIndices.map(i => i + 1).join(", ")} of this PDF.
-For each part, extract: article_number (the # column), part_number, description, default_qty, replacement, technical_notes, and the source page index (0-based).
-Also include the model_key that this parts table belongs to (from the page header).`,
-                },
-                {
-                  type: "image_url",
-                  image_url: { url: pdfDataUrl },
-                },
-              ],
-            },
-          ],
-          [
-            {
-              type: "function",
-              function: {
-                name: "extract_parts",
-                description: "Extract parts catalog items from parts table pages",
-                parameters: {
-                  type: "object",
-                  properties: {
-                    parts: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          model_key: { type: "string" },
-                          article_number: { type: "string" },
-                          part_number: { type: "string" },
-                          description: { type: "string" },
-                          default_qty: { type: "integer" },
-                          replacement: { type: "string" },
-                          technical_notes: { type: "string" },
-                          source_page_index: { type: "integer" },
+        const extractPartsFromPage = async (page: any) => {
+          const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, page.page_index);
+          console.log(`Extracting parts from page ${page.page_index} (data URL length: ${pageDataUrl.length})`);
+
+          const partsResult = await callAI(
+            lovableApiKey,
+            [
+              {
+                role: "system",
+                content: `You are extracting parts catalog data from a single SBOM parts-table page.
+Extract all rows from the parts table on this page.
+Each row typically has: # (article number / diagram reference like 1, 2, 201-1), Article Number (actual part number like 3660814001), Description, Qty, Replacement, Technical Notes.
+The model_key should be extracted from the page header (pattern: MODEL_KEY | Page N).`,
+              },
+              {
+                role: "user",
+                content: [
+                  {
+                    type: "text",
+                    text: `Extract ALL parts catalog rows from this single parts-table page.
+For each part, extract: article_number (the # column / diagram reference number), part_number (the Article Number column), description, default_qty, replacement, technical_notes.
+Also extract the model_key from the page header.`,
+                  },
+                  {
+                    type: "image_url",
+                    image_url: { url: pageDataUrl },
+                  },
+                ],
+              },
+            ],
+            [
+              {
+                type: "function",
+                function: {
+                  name: "extract_parts",
+                  description: "Extract parts catalog items from a parts table page",
+                  parameters: {
+                    type: "object",
+                    properties: {
+                      parts: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            model_key: { type: "string" },
+                            article_number: { type: "string" },
+                            part_number: { type: "string" },
+                            description: { type: "string" },
+                            default_qty: { type: "integer" },
+                            replacement: { type: "string" },
+                            technical_notes: { type: "string" },
+                          },
+                          required: ["model_key", "article_number"],
                         },
-                        required: ["model_key", "article_number"],
                       },
                     },
+                    required: ["parts"],
                   },
-                  required: ["parts"],
                 },
               },
-            },
-          ],
-          { type: "function", function: { name: "extract_parts" } },
-          "google/gemini-2.5-flash"
-        );
+            ],
+            { type: "function", function: { name: "extract_parts" } },
+            "google/gemini-2.5-flash"
+          );
 
-        if (partsResult.parts?.length > 0) {
-          const partRows = partsResult.parts.map((p: any) => ({
-            document_id,
-            model_key: p.model_key,
-            article_number: String(p.article_number).replace(/\s+/g, "").replace(/–/g, "-"),
-            part_number: p.part_number || null,
-            description: p.description || null,
-            default_qty: p.default_qty || 1,
-            replacement: p.replacement || null,
-            technical_notes: p.technical_notes || null,
-            source_page_index: p.source_page_index ?? null,
-          }));
+          if (partsResult.parts?.length > 0) {
+            const partRows = partsResult.parts.map((p: any) => ({
+              document_id,
+              model_key: p.model_key,
+              article_number: String(p.article_number).replace(/\s+/g, "").replace(/–/g, "-"),
+              part_number: p.part_number || null,
+              description: p.description || null,
+              default_qty: p.default_qty || 1,
+              replacement: p.replacement || null,
+              technical_notes: p.technical_notes || null,
+              source_page_index: page.page_index,
+            }));
 
-          for (let i = 0; i < partRows.length; i += 50) {
-            await adminClient.from("sbom_parts_catalog_items").insert(partRows.slice(i, i + 50));
+            await adminClient.from("sbom_parts_catalog_items").insert(partRows);
+            console.log(`Page ${page.page_index}: inserted ${partRows.length} parts`);
+            return partRows.length;
           }
-          console.log(`Inserted ${partRows.length} parts catalog items`);
+          return 0;
+        };
+
+        // Process in batches of 5
+        let totalParts = 0;
+        for (let i = 0; i < ptPages.length; i += 5) {
+          const batch = ptPages.slice(i, i + 5);
+          const results = await Promise.allSettled(batch.map(p => extractPartsFromPage(p)));
+          for (const r of results) {
+            if (r.status === "fulfilled") totalParts += r.value;
+            else console.error("Parts extraction batch item error:", r.reason);
+          }
         }
+        console.log(`Step 2 complete: ${totalParts} total parts extracted`);
       } else {
         console.log("Step 2: No parts-table pages found, skipping parts extraction");
       }
