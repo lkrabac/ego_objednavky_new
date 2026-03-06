@@ -9,6 +9,17 @@ const corsHeaders = {
 
 const AI_GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
 
+// Chunked base64 encoding to avoid stack overflow on large arrays
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const CHUNK_SIZE = 8192;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const chunk = bytes.subarray(i, i + CHUNK_SIZE);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
 async function callAI(apiKey: string, messages: any[], tools?: any[], toolChoice?: any, model = "google/gemini-2.5-flash") {
   const body: any = { model, messages, temperature: 0 };
   if (tools) body.tools = tools;
@@ -37,17 +48,12 @@ async function callAI(apiKey: string, messages: any[], tools?: any[], toolChoice
   return msg?.content || "";
 }
 
-// Extract text from PDF pages using pdf-lib (basic extraction)
-async function extractPdfTexts(pdfBytes: ArrayBuffer): Promise<string[]> {
-  const pdfDoc = await PDFDocument.load(pdfBytes);
-  const pageCount = pdfDoc.getPageCount();
-  // pdf-lib doesn't extract text, so we return page count info
-  // We'll rely on AI vision for content analysis
-  const texts: string[] = [];
-  for (let i = 0; i < pageCount; i++) {
-    texts.push(`[Page ${i + 1}]`);
-  }
-  return texts;
+async function extractSinglePageDataUrl(pdfDoc: PDFDocument, pageIndex: number): Promise<string> {
+  const singlePageDoc = await PDFDocument.create();
+  const [copiedPage] = await singlePageDoc.copyPages(pdfDoc, [pageIndex]);
+  singlePageDoc.addPage(copiedPage);
+  const singlePageBytes = await singlePageDoc.save();
+  return `data:application/pdf;base64,${uint8ArrayToBase64(new Uint8Array(singlePageBytes))}`;
 }
 
 Deno.serve(async (req) => {
@@ -68,7 +74,6 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const lovableApiKey = Deno.env.get("LOVABLE_API_KEY");
 
-    // Validate the user is admin
     const userClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: authHeader } },
     });
@@ -82,7 +87,6 @@ Deno.serve(async (req) => {
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
-    // Check admin role
     const { data: roleData } = await adminClient
       .from("user_roles")
       .select("role")
@@ -105,7 +109,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Get the document record
     const { data: doc, error: docError } = await adminClient
       .from("sbom_documents")
       .select("*")
@@ -119,13 +122,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Update status to processing
     await adminClient
       .from("sbom_documents")
       .update({ status: "processing" })
       .eq("id", document_id);
 
-    // Download the PDF from storage
     const { data: fileData, error: downloadError } = await adminClient.storage
       .from("sbom-documents")
       .download(doc.storage_path);
@@ -141,22 +142,29 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Parse PDF to get page count
     const pdfBytes = await fileData.arrayBuffer();
     const pdfDoc = await PDFDocument.load(pdfBytes);
     const pageCount = pdfDoc.getPageCount();
 
+    // Convert full PDF to base64 data URL for AI calls
+    const pdfDataUrl = `data:application/pdf;base64,${uint8ArrayToBase64(new Uint8Array(pdfBytes))}`;
+    console.log(`PDF loaded: ${pageCount} pages, base64 length: ${pdfDataUrl.length}`);
+
     // Clean up existing data for re-processing
+    await adminClient.from("sbom_diagram_hotspots").delete().neq("source", "manual").in(
+      "diagram_page_id",
+      (await adminClient.from("sbom_diagram_pages").select("id").eq("document_id", document_id)).data?.map((p: any) => p.id) || []
+    );
     await adminClient.from("sbom_diagram_pages").delete().eq("document_id", document_id);
     await adminClient.from("sbom_model_sections").delete().eq("document_id", document_id);
     await adminClient.from("sbom_model_index").delete().eq("document_id", document_id);
     await adminClient.from("sbom_parts_catalog_items").delete().eq("document_id", document_id);
 
-    // Create diagram_page records for each page (basic)
+    // Create diagram_page records for each page
     const diagramPages = [];
     for (let i = 0; i < pageCount; i++) {
       diagramPages.push({
-        document_id: document_id,
+        document_id,
         model_section_id: null,
         diagram_code: null,
         page_index: i,
@@ -184,50 +192,36 @@ Deno.serve(async (req) => {
       );
     }
 
-    // If no AI key, just do basic page creation and mark ready
     if (!lovableApiKey) {
       await adminClient
         .from("sbom_documents")
         .update({ status: "ready" })
         .eq("id", document_id);
-
       return new Response(
-        JSON.stringify({
-          success: true,
-          page_count: pageCount,
-          document_id,
-          ai_processing: false,
-          message: "Pages created without AI processing (no API key)",
-        }),
+        JSON.stringify({ success: true, page_count: pageCount, document_id, ai_processing: false }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    // --- AI-powered PDF analysis ---
-    // Get public URL for the PDF to send to AI vision
-    const publicUrl = `${supabaseUrl}/storage/v1/object/public/sbom-documents/${doc.storage_path}`;
-
-    // Render pages to images for AI vision analysis
-    // We'll process in batches to avoid timeouts
-    const BATCH_SIZE = 5;
     const pageMap = new Map(insertedPages?.map(p => [p.page_index, p.id]) || []);
 
-    // Step 1: Analyze document structure with AI (first few pages for index)
+    // --- Step 1: Analyze document structure with AI using base64 data URL ---
     try {
+      console.log("Step 1: Analyzing document structure...");
       const structureResult = await callAI(
         lovableApiKey,
         [
           {
             role: "system",
             content: `You are analyzing an SBOM (Service Bill of Materials) PDF document. The PDF has ${pageCount} pages.
-            
+
 The PDF typically has:
 1. An INDEX page at the beginning with a table of models (Model, Version, SN Start, SN End, Year)
 2. Model sections with headers like "MODEL_KEY | Page N" (e.g., "LM1900E-SP_A | Page 18")
 3. For each model: intro pages, diagram pages (exploded views), and parts-table pages
 4. Parts-table pages have headers: "# Article Number Description Qty Replacement Technical Notes"
 
-Analyze the provided PDF URL and extract the document structure.`,
+Analyze the provided PDF and extract the document structure.`,
           },
           {
             role: "user",
@@ -239,14 +233,13 @@ Analyze the provided PDF URL and extract the document structure.`,
 2. Page classification (which pages are index, intro, diagram, parts_table)
 3. Model key from each page header (pattern: MODEL_KEY | Page N)
 
-PDF URL: ${publicUrl}
 Total pages: ${pageCount}
 
 IMPORTANT: Look at ALL pages. For each page, identify the type and the model key from the header.`,
               },
               {
                 type: "image_url",
-                image_url: { url: publicUrl },
+                image_url: { url: pdfDataUrl },
               },
             ],
           },
@@ -310,7 +303,7 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
         "google/gemini-2.5-flash"
       );
 
-      console.log("Structure result:", JSON.stringify(structureResult).substring(0, 500));
+      console.log("Structure result:", JSON.stringify(structureResult).substring(0, 1000));
 
       // Insert model index
       if (structureResult.model_index?.length > 0) {
@@ -322,7 +315,8 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
           sn_end: m.sn_end || null,
           year: m.year || null,
         }));
-        await adminClient.from("sbom_model_index").insert(indexRows);
+        const { error: idxErr } = await adminClient.from("sbom_model_index").insert(indexRows);
+        console.log(`Inserted ${indexRows.length} model index rows`, idxErr ? `Error: ${idxErr.message}` : "OK");
       }
 
       // Update page metadata
@@ -340,6 +334,7 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
               .eq("id", pageId);
           }
         }
+        console.log(`Updated ${structureResult.pages.length} page metadata records`);
       }
 
       // Insert model sections
@@ -351,15 +346,14 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
           end_page: s.end_page,
         }));
         await adminClient.from("sbom_model_sections").insert(sectionRows);
+        console.log(`Inserted ${sectionRows.length} model sections`);
       }
     } catch (aiErr) {
       console.error("AI structure extraction error:", aiErr);
-      // Continue - pages are created, just no AI metadata
     }
 
-    // Step 2: Extract parts catalog from parts-table pages
+    // --- Step 2: Extract parts catalog from parts-table pages ---
     try {
-      // Get pages marked as parts_table
       const { data: ptPages } = await adminClient
         .from("sbom_diagram_pages")
         .select("*")
@@ -368,8 +362,9 @@ IMPORTANT: Look at ALL pages. For each page, identify the type and the model key
         .order("page_index");
 
       if (ptPages && ptPages.length > 0) {
+        console.log(`Step 2: Extracting parts from ${ptPages.length} parts-table pages...`);
         const pageIndices = ptPages.map(p => p.page_index);
-        
+
         const partsResult = await callAI(
           lovableApiKey,
           [
@@ -387,13 +382,11 @@ The "Article Number" column contains the actual part number (like 3660814001).`,
                   type: "text",
                   text: `Extract ALL parts catalog rows from pages ${pageIndices.map(i => i + 1).join(", ")} of this PDF.
 For each part, extract: article_number (the # column), part_number, description, default_qty, replacement, technical_notes, and the source page index (0-based).
-Also include the model_key that this parts table belongs to (from the page header).
-
-PDF URL: ${publicUrl}`,
+Also include the model_key that this parts table belongs to (from the page header).`,
                 },
                 {
                   type: "image_url",
-                  image_url: { url: publicUrl },
+                  image_url: { url: pdfDataUrl },
                 },
               ],
             },
@@ -435,7 +428,6 @@ PDF URL: ${publicUrl}`,
         );
 
         if (partsResult.parts?.length > 0) {
-          // Insert in batches
           const partRows = partsResult.parts.map((p: any) => ({
             document_id,
             model_key: p.model_key,
@@ -451,13 +443,16 @@ PDF URL: ${publicUrl}`,
           for (let i = 0; i < partRows.length; i += 50) {
             await adminClient.from("sbom_parts_catalog_items").insert(partRows.slice(i, i + 50));
           }
+          console.log(`Inserted ${partRows.length} parts catalog items`);
         }
+      } else {
+        console.log("Step 2: No parts-table pages found, skipping parts extraction");
       }
     } catch (partsErr) {
       console.error("AI parts extraction error:", partsErr);
     }
 
-    // Step 3: Auto-detect hotspots on diagram pages using AI vision
+    // --- Step 3: Auto-detect hotspots on diagram pages using single-page PDF data URLs ---
     try {
       const { data: diagramPages2 } = await adminClient
         .from("sbom_diagram_pages")
@@ -467,127 +462,123 @@ PDF URL: ${publicUrl}`,
         .order("page_index");
 
       if (diagramPages2 && diagramPages2.length > 0) {
-        // Process diagram pages in batches for hotspot detection
-        for (let batch = 0; batch < diagramPages2.length; batch += BATCH_SIZE) {
-          const batchPages = diagramPages2.slice(batch, batch + BATCH_SIZE);
-          
-          for (const dp of batchPages) {
-            try {
-              const hsResult = await callAI(
-                lovableApiKey,
-                [
-                  {
-                    role: "system",
-                    content: `You are detecting article number labels in SBOM exploded-view diagrams.
+        console.log(`Step 3: Detecting hotspots on ${diagramPages2.length} diagram pages...`);
+
+        for (const dp of diagramPages2) {
+          try {
+            // Extract single page as its own PDF and convert to base64 data URL
+            const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, dp.page_index);
+            console.log(`Processing hotspots for page ${dp.page_index} (data URL length: ${pageDataUrl.length})`);
+
+            const hsResult = await callAI(
+              lovableApiKey,
+              [
+                {
+                  role: "system",
+                  content: `You are detecting article number labels in SBOM exploded-view diagrams.
 Look for numeric labels/callouts in the diagram that reference parts (like 1, 2, 3, 12, 201-1, 202-33, 201-401).
 For each label found, provide the bounding box as normalized coordinates (0-1 range relative to page dimensions).
 Article numbers can be: single digits (1, 2, 12), dash-separated (201-1, 202-33, 201-401).
 Do NOT include page numbers, SN numbers, or other non-article-number text.`,
-                  },
-                  {
-                    role: "user",
-                    content: [
-                      {
-                        type: "text",
-                        text: `Detect ALL article number labels/callouts on page ${dp.page_index + 1} of this SBOM PDF.
+                },
+                {
+                  role: "user",
+                  content: [
+                    {
+                      type: "text",
+                      text: `Detect ALL article number labels/callouts on this SBOM diagram page.
 Return bounding boxes as normalized coordinates (x, y, w, h) where all values are between 0 and 1.
 x,y = top-left corner position relative to page width/height.
-w,h = width/height relative to page width/height.
-
-PDF URL: ${publicUrl}
-Look at page ${dp.page_index + 1} only.`,
-                      },
-                      {
-                        type: "image_url",
-                        image_url: { url: publicUrl },
-                      },
-                    ],
-                  },
-                ],
-                [
-                  {
-                    type: "function",
-                    function: {
-                      name: "detect_hotspots",
-                      description: "Detect article number hotspots in diagram",
-                      parameters: {
-                        type: "object",
-                        properties: {
-                          hotspots: {
-                            type: "array",
-                            items: {
-                              type: "object",
-                              properties: {
-                                article_number: { type: "string" },
-                                x_norm: { type: "number", description: "0-1 normalized x position" },
-                                y_norm: { type: "number", description: "0-1 normalized y position" },
-                                w_norm: { type: "number", description: "0-1 normalized width" },
-                                h_norm: { type: "number", description: "0-1 normalized height" },
-                                confidence: { type: "number", description: "0-1 confidence score" },
-                              },
-                              required: ["article_number", "x_norm", "y_norm", "w_norm", "h_norm"],
+w,h = width/height relative to page width/height.`,
+                    },
+                    {
+                      type: "image_url",
+                      image_url: { url: pageDataUrl },
+                    },
+                  ],
+                },
+              ],
+              [
+                {
+                  type: "function",
+                  function: {
+                    name: "detect_hotspots",
+                    description: "Detect article number hotspots in diagram",
+                    parameters: {
+                      type: "object",
+                      properties: {
+                        hotspots: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              article_number: { type: "string" },
+                              x_norm: { type: "number", description: "0-1 normalized x position" },
+                              y_norm: { type: "number", description: "0-1 normalized y position" },
+                              w_norm: { type: "number", description: "0-1 normalized width" },
+                              h_norm: { type: "number", description: "0-1 normalized height" },
+                              confidence: { type: "number", description: "0-1 confidence score" },
                             },
+                            required: ["article_number", "x_norm", "y_norm", "w_norm", "h_norm"],
                           },
                         },
-                        required: ["hotspots"],
                       },
+                      required: ["hotspots"],
                     },
                   },
-                ],
-                { type: "function", function: { name: "detect_hotspots" } },
-                "google/gemini-2.5-pro"
-              );
+                },
+              ],
+              { type: "function", function: { name: "detect_hotspots" } },
+              "google/gemini-2.5-pro"
+            );
 
-              if (hsResult.hotspots?.length > 0) {
-                // Normalize and deduplicate
-                const seen = new Map<string, any>();
-                for (const hs of hsResult.hotspots) {
-                  const articleNum = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
-                  // Validate format
-                  if (!/^\d+(-\d+)?$/.test(articleNum)) continue;
-                  
-                  const key = `${articleNum}_${Math.round(hs.x_norm * 10)}_${Math.round(hs.y_norm * 10)}`;
-                  if (!seen.has(key) || (hs.confidence || 0.8) > (seen.get(key).confidence || 0.8)) {
-                    seen.set(key, {
-                      diagram_page_id: dp.id,
-                      article_number: articleNum,
-                      x_norm: Math.max(0, Math.min(1, hs.x_norm)),
-                      y_norm: Math.max(0, Math.min(1, hs.y_norm)),
-                      w_norm: Math.max(0.01, Math.min(0.3, hs.w_norm)),
-                      h_norm: Math.max(0.01, Math.min(0.3, hs.h_norm)),
-                      source: "auto_vision",
-                      confidence: hs.confidence ?? 0.8,
-                    });
-                  }
-                }
+            if (hsResult.hotspots?.length > 0) {
+              const seen = new Map<string, any>();
+              for (const hs of hsResult.hotspots) {
+                const articleNum = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
+                if (!/^\d+(-\d+)?$/.test(articleNum)) continue;
 
-                const hotspotRows = Array.from(seen.values());
-                if (hotspotRows.length > 0) {
-                  await adminClient.from("sbom_diagram_hotspots").insert(hotspotRows);
+                const key = `${articleNum}_${Math.round(hs.x_norm * 10)}_${Math.round(hs.y_norm * 10)}`;
+                if (!seen.has(key) || (hs.confidence || 0.8) > (seen.get(key).confidence || 0.8)) {
+                  seen.set(key, {
+                    diagram_page_id: dp.id,
+                    article_number: articleNum,
+                    x_norm: Math.max(0, Math.min(1, hs.x_norm)),
+                    y_norm: Math.max(0, Math.min(1, hs.y_norm)),
+                    w_norm: Math.max(0.01, Math.min(0.3, hs.w_norm)),
+                    h_norm: Math.max(0.01, Math.min(0.3, hs.h_norm)),
+                    source: "auto_vision",
+                    confidence: hs.confidence ?? 0.8,
+                  });
                 }
+              }
 
-                // Mark page as needs_review if low hotspot count or low avg confidence
-                const avgConf = hotspotRows.reduce((s, h) => s + (h.confidence || 0), 0) / hotspotRows.length;
-                if (hotspotRows.length < 3 || avgConf < 0.6) {
-                  await adminClient
-                    .from("sbom_diagram_pages")
-                    .update({ needs_review: true })
-                    .eq("id", dp.id);
-                }
-              } else {
-                // No hotspots detected - mark for review
+              const hotspotRows = Array.from(seen.values());
+              if (hotspotRows.length > 0) {
+                await adminClient.from("sbom_diagram_hotspots").insert(hotspotRows);
+                console.log(`Page ${dp.page_index}: inserted ${hotspotRows.length} hotspots`);
+              }
+
+              const avgConf = hotspotRows.reduce((s, h) => s + (h.confidence || 0), 0) / hotspotRows.length;
+              if (hotspotRows.length < 3 || avgConf < 0.6) {
                 await adminClient
                   .from("sbom_diagram_pages")
                   .update({ needs_review: true })
                   .eq("id", dp.id);
               }
-            } catch (hsErr) {
-              console.error(`Hotspot detection error for page ${dp.page_index}:`, hsErr);
+            } else {
+              console.log(`Page ${dp.page_index}: no hotspots detected, marking for review`);
               await adminClient
                 .from("sbom_diagram_pages")
                 .update({ needs_review: true })
                 .eq("id", dp.id);
             }
+          } catch (hsErr) {
+            console.error(`Hotspot detection error for page ${dp.page_index}:`, hsErr);
+            await adminClient
+              .from("sbom_diagram_pages")
+              .update({ needs_review: true })
+              .eq("id", dp.id);
           }
         }
       }
@@ -602,12 +593,7 @@ Look at page ${dp.page_index + 1} only.`,
       .eq("id", document_id);
 
     return new Response(
-      JSON.stringify({
-        success: true,
-        page_count: pageCount,
-        document_id,
-        ai_processing: true,
-      }),
+      JSON.stringify({ success: true, page_count: pageCount, document_id, ai_processing: true }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {
