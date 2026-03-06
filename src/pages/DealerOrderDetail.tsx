@@ -17,6 +17,9 @@ import {
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { PackageOpen } from "lucide-react";
+import { OrderStatusTimeline } from "@/components/OrderStatusTimeline";
+
+type StatusHistory = Database["public"]["Tables"]["order_status_history"]["Row"];
 
 type Order = Database["public"]["Tables"]["orders"]["Row"];
 type OrderItem = Database["public"]["Tables"]["order_items"]["Row"];
@@ -33,15 +36,18 @@ export default function DealerOrderDetail() {
   const [loading, setLoading] = useState(true);
   const [parentOrder, setParentOrder] = useState<Order | null>(null);
   const [childBackorders, setChildBackorders] = useState<Order[]>([]);
+  const [statusHistory, setStatusHistory] = useState<StatusHistory[]>([]);
 
   useEffect(() => {
     if (!id) return;
 
     async function load() {
-      const [orderRes, itemsRes] = await Promise.all([
+      const [orderRes, itemsRes, historyRes] = await Promise.all([
         supabase.from("orders").select("*").eq("id", id).single(),
         supabase.from("order_items").select("*").eq("order_id", id),
+        supabase.from("order_status_history").select("*").eq("order_id", id).order("changed_at", { ascending: true }),
       ]);
+      setStatusHistory(historyRes.data || []);
       const o = orderRes.data;
       setOrder(o);
       setItems(itemsRes.data || []);
@@ -136,6 +142,14 @@ export default function DealerOrderDetail() {
   return (
     <AppLayout title={`Objednávka ${order.order_number}`}>
       <div className="max-w-4xl space-y-4">
+        {order.status !== "draft" && (
+          <Card>
+            <CardContent className="pt-4 pb-3">
+              <OrderStatusTimeline currentStatus={order.status} history={statusHistory} />
+            </CardContent>
+          </Card>
+        )}
+
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Badge className={ORDER_STATUS_COLORS[order.status]}>
