@@ -337,10 +337,13 @@ export default function AdminSbomCategories() {
                     return (
                       <TableRow key={doc.id}>
                         <TableCell className="font-medium">
-                          <div className="flex items-center gap-2">
+                          <button
+                            className="flex items-center gap-2 hover:underline text-left"
+                            onClick={() => navigate(`/admin/sbom/documents/${doc.id}`)}
+                          >
                             <FileText className="h-4 w-4 text-muted-foreground" />
                             {doc.filename}
-                          </div>
+                          </button>
                         </TableCell>
                         <TableCell>{(doc as any).sbom_categories?.name || "—"}</TableCell>
                         <TableCell>
