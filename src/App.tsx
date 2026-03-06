@@ -26,6 +26,7 @@ import DealerSbomOrderDetail from "@/pages/sbom/DealerSbomOrderDetail";
 import AdminSbomDashboard from "@/pages/sbom/AdminSbomDashboard";
 import AdminSbomOrderDetail from "@/pages/sbom/AdminSbomOrderDetail";
 import AdminSbomCategories from "@/pages/sbom/AdminSbomCategories";
+import AdminSbomDocumentDetail from "@/pages/sbom/AdminSbomDocumentDetail";
 
 const queryClient = new QueryClient();
 
