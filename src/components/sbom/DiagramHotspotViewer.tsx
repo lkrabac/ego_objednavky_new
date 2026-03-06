@@ -27,7 +27,7 @@ interface Hotspot {
   y_norm: number;
   w_norm: number;
   h_norm: number;
-  source: "auto" | "manual";
+  source: "auto" | "manual" | "auto_textlayer" | "auto_vision";
 }
 
 interface DiagramHotspotViewerProps {
@@ -352,7 +352,9 @@ export function DiagramHotspotViewer({
                 </TooltipTrigger>
                 <TooltipContent>
                   <p>Číslo dielu: <strong>{hs.article_number}</strong></p>
-                  <p className="text-xs text-muted-foreground">{hs.source === "auto" ? "Automaticky" : "Manuálne"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {hs.source === "manual" ? "Manuálne" : hs.source === "auto_textlayer" ? "Auto (text)" : hs.source === "auto_vision" ? "Auto (vision)" : "Automaticky"}
+                  </p>
                 </TooltipContent>
               </Tooltip>
             ))}
