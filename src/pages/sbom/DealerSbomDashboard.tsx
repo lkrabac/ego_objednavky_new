@@ -23,15 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState } from "react";
-
-const STATUS_LABELS: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  draft: { label: "Draft", variant: "outline" },
-  prijate: { label: "Prijaté", variant: "secondary" },
-  potvrdene: { label: "Potvrdené", variant: "default" },
-  vybavovane: { label: "Vybavované", variant: "default" },
-  pripravene_na_odoslanie: { label: "Pripravené", variant: "default" },
-  odoslane: { label: "Odoslané", variant: "default" },
-};
+import { SBOM_STATUS_LABELS } from "@/lib/sbom-constants";
 
 export default function DealerSbomDashboard() {
   const navigate = useNavigate();
