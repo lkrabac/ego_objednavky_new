@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.notify-order-confirmed]
 verify_jwt = false
+
+[functions.process-sbom-pdf]
+verify_jwt = false
