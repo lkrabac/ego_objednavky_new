@@ -30,11 +30,20 @@ interface Hotspot {
   source: "auto" | "manual" | "auto_textlayer" | "auto_vision";
 }
 
+interface CatalogItem {
+  article_number: string;
+  part_number?: string | null;
+  description?: string | null;
+  model_key: string;
+}
+
 interface DiagramHotspotViewerProps {
   pdfUrl: string;
   pageIndex: number;
   hotspots: Hotspot[];
   editable?: boolean;
+  partsCatalog?: CatalogItem[];
+  modelKey?: string | null;
   onAddHotspot?: (hotspot: Omit<Hotspot, "id" | "source">) => void;
   onUpdateHotspot?: (id: string, data: Partial<Hotspot>) => void;
   onDeleteHotspot?: (id: string) => void;
@@ -46,6 +55,8 @@ export function DiagramHotspotViewer({
   pageIndex,
   hotspots,
   editable = false,
+  partsCatalog,
+  modelKey,
   onAddHotspot,
   onUpdateHotspot,
   onDeleteHotspot,
@@ -324,7 +335,14 @@ export function DiagramHotspotViewer({
                     }}
                   >
                     <span className="absolute -top-5 left-0 text-[10px] font-bold bg-primary text-primary-foreground px-1 rounded whitespace-nowrap">
-                      {hs.article_number}
+                      {(() => {
+                        const catalogMatch = partsCatalog?.find(
+                          (c) => c.article_number === hs.article_number && (!modelKey || c.model_key === modelKey)
+                        );
+                        return catalogMatch?.part_number
+                          ? `${hs.article_number} → ${catalogMatch.part_number}`
+                          : hs.article_number;
+                      })()}
                     </span>
                     {editable && !addMode && (
                       <div className="absolute -top-5 right-0 hidden group-hover:flex gap-0.5">
