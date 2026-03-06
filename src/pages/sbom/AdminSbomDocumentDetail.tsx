@@ -90,6 +90,13 @@ export default function AdminSbomDocumentDetail() {
     enabled: !!documentId,
   });
 
+  // PDF public URL
+  const pdfUrl = doc
+    ? supabase.storage.from("sbom-documents").getPublicUrl(doc.storage_path).data.publicUrl
+    : null;
+
+  const currentPage = pages[currentPageIndex];
+
   // Fetch hotspots for current page
   const { data: hotspots = [] } = useQuery({
     queryKey: ["sbom-hotspots", currentPage?.id],
@@ -148,13 +155,6 @@ export default function AdminSbomDocumentDetail() {
     },
     onError: (err: any) => toast.error(err.message),
   });
-
-  // PDF public URL
-  const pdfUrl = doc
-    ? supabase.storage.from("sbom-documents").getPublicUrl(doc.storage_path).data.publicUrl
-    : null;
-
-  const currentPage = pages[currentPageIndex];
 
   // Save diagram_code for current page
   const updatePageDiagramCode = useMutation({
