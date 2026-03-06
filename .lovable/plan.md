@@ -1,29 +1,19 @@
 
 
-## Vylepšenie Dealer Dashboard — filtre a štatistiky
+## Vylepšenie výberu produktov — predvolený zoznam + väčšia sekcia
 
 ### Čo sa zmení
 
-**1. Štatistické karty na vrchu dashboardu**
-- 4 malé karty v rade: Celkom objednávok | Aktívne (prijaté–pripravené) | Odoslané | Drafty
-- Každá karta s počtom a ikonou, rýchly prehľad bez skrolovania
+1. **Produkty sa zobrazia ihneď** — bez nutnosti písať do vyhľadávania. Pod search polom sa zobrazí scrollovateľný zoznam všetkých aktívnych produktov (max ~20 viditeľných, zvyšok cez scroll). Vyhľadávanie filtruje tento zoznam v reálnom čase.
 
-**2. Filtrovanie odoslaných objednávok**
-- Panel filtrov nad sekciou "Odoslané / História":
-  - **Filter podľa stavu**: Select/dropdown s možnosťami Všetky / Prijaté / Potvrdené / Vybavované / Pripravené / Odoslané
-  - **Filter podľa dátumu**: Dva date pickery (od–do) pomocou existujúceho Popover + Calendar komponentu
-- Filtre sa aplikujú na klientskej strane (dáta už sú načítané)
-- Tlačidlo "Zrušiť filtre" keď sú aktívne
+2. **Väčšia sekcia produktov** — zoznam dostupných produktov bude mať výšku cca `max-h-96` (384px) namiesto aktuálnych `max-h-48`, s použitím `ScrollArea` pre plynulý scroll.
 
-**3. Technické zmeny**
+3. **Zoznam sa zobrazuje vždy** — odstráni sa podmienka `search &&` pri renderovaní zoznamu produktov. Produkty budú viditeľné okamžite po načítaní stránky.
 
-**`DealerDashboard.tsx`:**
-- Nové state: `statusFilter` (string | null), `dateFrom` (Date | null), `dateTo` (Date | null)
-- Štatistické karty počítajú z celého `orders` poľa (nefiltrovane)
-- `submitted` pole sa ďalej filtruje podľa statusFilter a dátumového rozsahu
-- Import `Select`, `Popover`, `Calendar`, `Badge` pre filter UI
-- Ikony z lucide: `Package`, `Truck`, `Clock`, `Filter`
+### Technické zmeny v `CreateOrder.tsx`
 
-### Žiadne databázové zmeny
-Všetko na klientskej strane, dáta už existujú.
+- Odstrániť podmienku `search && filteredProducts.length > 0` → nahradiť len `filteredProducts.length > 0`
+- Zmeniť `max-h-48` na `max-h-96` na kontajneri zoznamu
+- Zvýšiť limit `.slice(0, 10)` na `.slice(0, 30)` aby sa zobrazilo viac produktov
+- Importovať `ScrollArea` pre lepší scroll UX
 
