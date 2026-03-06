@@ -26,6 +26,7 @@ import DealerSbomOrderDetail from "@/pages/sbom/DealerSbomOrderDetail";
 import AdminSbomDashboard from "@/pages/sbom/AdminSbomDashboard";
 import AdminSbomOrderDetail from "@/pages/sbom/AdminSbomOrderDetail";
 import AdminSbomCategories from "@/pages/sbom/AdminSbomCategories";
+import AdminSbomDocumentDetail from "@/pages/sbom/AdminSbomDocumentDetail";
 
 const queryClient = new QueryClient();
 
@@ -72,6 +73,7 @@ const App = () => (
             <Route path="/admin/sbom" element={<ProtectedRoute requiredRole="admin"><AdminSbomDashboard /></ProtectedRoute>} />
             <Route path="/admin/sbom/orders/:id" element={<ProtectedRoute requiredRole="admin"><AdminSbomOrderDetail /></ProtectedRoute>} />
             <Route path="/admin/sbom/categories" element={<ProtectedRoute requiredRole="admin"><AdminSbomCategories /></ProtectedRoute>} />
+            <Route path="/admin/sbom/documents/:id" element={<ProtectedRoute requiredRole="admin"><AdminSbomDocumentDetail /></ProtectedRoute>} />
 
             <Route path="*" element={<NotFound />} />
           </Routes>

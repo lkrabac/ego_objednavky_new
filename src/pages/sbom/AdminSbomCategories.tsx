@@ -26,8 +26,10 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
 
 export default function AdminSbomCategories() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [newCategoryName, setNewCategoryName] = useState("");
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
@@ -335,10 +337,13 @@ export default function AdminSbomCategories() {
                     return (
                       <TableRow key={doc.id}>
                         <TableCell className="font-medium">
-                          <div className="flex items-center gap-2">
+                          <button
+                            className="flex items-center gap-2 hover:underline text-left"
+                            onClick={() => navigate(`/admin/sbom/documents/${doc.id}`)}
+                          >
                             <FileText className="h-4 w-4 text-muted-foreground" />
                             {doc.filename}
-                          </div>
+                          </button>
                         </TableCell>
                         <TableCell>{(doc as any).sbom_categories?.name || "—"}</TableCell>
                         <TableCell>
