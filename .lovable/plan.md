@@ -1,31 +1,29 @@
 
 
-## Order Status Timeline pre dealerov
+## Vylepšenie Dealer Dashboard — filtre a štatistiky
 
-Vizuálny tracker priebehu objednávky, ktorý dealerovi jasne ukazuje kde sa jeho objednávka nachádza v procese a čo ho čaká ďalej. Namiesto jedného badge-u uvidí celý workflow na jednom mieste.
+### Čo sa zmení
 
-### Čo to prinesie
-- Dealer na prvý pohľad vidí, v akej fáze je objednávka
-- Zníženie dopytov typu "kde je moja objednávka?" 
-- Profesionálnejší dojem z platformy
+**1. Štatistické karty na vrchu dashboardu**
+- 4 malé karty v rade: Celkom objednávok | Aktívne (prijaté–pripravené) | Odoslané | Drafty
+- Každá karta s počtom a ikonou, rýchly prehľad bez skrolovania
 
-### Implementácia
+**2. Filtrovanie odoslaných objednávok**
+- Panel filtrov nad sekciou "Odoslané / História":
+  - **Filter podľa stavu**: Select/dropdown s možnosťami Všetky / Prijaté / Potvrdené / Vybavované / Pripravené / Odoslané
+  - **Filter podľa dátumu**: Dva date pickery (od–do) pomocou existujúceho Popover + Calendar komponentu
+- Filtre sa aplikujú na klientskej strane (dáta už sú načítané)
+- Tlačidlo "Zrušiť filtre" keď sú aktívne
 
-**1. Nový komponent `OrderStatusTimeline.tsx`**
-- Horizontálny stepper zobrazujúci všetky fázy: Prijaté → Potvrdené → Vybavované → Pripravené → Odoslané
-- Aktuálny stav zvýraznený (primary farba), dokončené stavy zelené s fajkou, budúce šedé
-- Pod každým krokom dátum kedy sa stav zmenil (z `order_status_history`)
-- Responsívny: na mobile vertikálny layout
+**3. Technické zmeny**
 
-**2. `DealerOrderDetail.tsx` — pridať timeline**
-- Nahradiť jednoduchý Badge na vrchu stránky za `OrderStatusTimeline`
-- Načítať `order_status_history` pre daný order a zobraziť dátumy zmien
-- Draft objednávky timeline nezobrazujú (nemá zmysel)
-
-**3. `DealerDashboard.tsx` — mini progress indikátor**
-- Na každý riadok objednávky pridať malý progress bar alebo bodky zobrazujúce aktuálnu fázu
-- Farebné bodky: zelené = dokončené, modrá = aktuálna, šedé = budúce
+**`DealerDashboard.tsx`:**
+- Nové state: `statusFilter` (string | null), `dateFrom` (Date | null), `dateTo` (Date | null)
+- Štatistické karty počítajú z celého `orders` poľa (nefiltrovane)
+- `submitted` pole sa ďalej filtruje podľa statusFilter a dátumového rozsahu
+- Import `Select`, `Popover`, `Calendar`, `Badge` pre filter UI
+- Ikony z lucide: `Package`, `Truck`, `Clock`, `Filter`
 
 ### Žiadne databázové zmeny
-Tabuľka `order_status_history` už existuje a obsahuje všetky potrebné dáta.
+Všetko na klientskej strane, dáta už existujú.
 
