@@ -577,6 +577,13 @@ The coordinate system covers the ENTIRE page from corner to corner, including al
       }
     };
 
+    // Set status to ready BEFORE AI tasks (they may timeout on large docs)
+    await adminClient
+      .from("sbom_documents")
+      .update({ status: "ready" })
+      .eq("id", document_id);
+    console.log("Document status set to ready, starting AI extraction tasks...");
+
     // Build tasks: PARTS FIRST (faster, text-based), then hotspots (slower, vision)
     const allTasks: (() => Promise<void>)[] = [];
     // Interleave: add parts tasks and hotspot tasks alternately
@@ -591,12 +598,6 @@ The coordinate system covers the ENTIRE page from corner to corner, including al
       console.log(`Mixed batch ${Math.floor(i / 5) + 1}/${Math.ceil(allTasks.length / 5)}`);
       await Promise.allSettled(batch.map(fn => fn()));
     }
-
-    // Update status to ready
-    await adminClient
-      .from("sbom_documents")
-      .update({ status: "ready" })
-      .eq("id", document_id);
 
     return new Response(
       JSON.stringify({ success: true, page_count: pageCount, document_id, ai_processing: true }),
