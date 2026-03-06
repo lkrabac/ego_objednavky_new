@@ -346,7 +346,7 @@ export default function CreateOrder() {
             </div>
 
             {filteredProducts.length > 0 && (
-              <ScrollArea className="border rounded-lg max-h-96">
+              <div className="border rounded-lg max-h-96 overflow-y-auto">
                 <TooltipProvider delayDuration={200}>
                 {filteredProducts.slice(0, 30).map((p) => {
                   const stock = getStockStatus(p.sku);
@@ -378,7 +378,7 @@ export default function CreateOrder() {
                   );
                 })}
                 </TooltipProvider>
-              </ScrollArea>
+              </div>
             )}
 
             {lines.length > 0 && (
