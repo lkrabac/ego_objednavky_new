@@ -146,7 +146,8 @@ export default function CreateOrder() {
   const filteredProducts = products.filter(
     (p) =>
       !lines.find((l) => l.product.id === p.id) &&
-      (removeDiacritics(p.name).includes(removeDiacritics(search)) ||
+      (!search ||
+        removeDiacritics(p.name).includes(removeDiacritics(search)) ||
         removeDiacritics(p.sku).includes(removeDiacritics(search)))
   );
 
@@ -348,7 +349,7 @@ export default function CreateOrder() {
             {filteredProducts.length > 0 && (
               <div className="border rounded-lg max-h-96 overflow-y-auto">
                 <TooltipProvider delayDuration={200}>
-                {filteredProducts.slice(0, 30).map((p) => {
+                {filteredProducts.map((p) => {
                   const stock = getStockStatus(p.sku);
                   return (
                     <button
