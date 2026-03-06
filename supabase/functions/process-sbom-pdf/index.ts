@@ -451,7 +451,7 @@ Also extract the model_key from the page header.`,
       }
     };
 
-    // Hotspot detection function
+    // Hotspot detection function — uses CENTER POINT approach for precise alignment
     const processHotspotPage = async (dp: any) => {
       try {
         const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, dp.page_index);
@@ -464,12 +464,11 @@ Also extract the model_key from the page header.`,
               content: `You are detecting article number labels in SBOM exploded-view diagrams.
 Look for numeric labels/callouts in the diagram that reference parts (like 1, 2, 3, 12, 201-1, 202-33, 201-401).
 
-CRITICAL COORDINATE INSTRUCTIONS:
-- All coordinates MUST be relative to the ENTIRE PAGE including all margins, headers, footers, and whitespace.
-- (0, 0) = absolute top-left corner of the full page.
-- (1, 1) = absolute bottom-right corner of the full page.
-- Do NOT use coordinates relative to the diagram content area only.
-- The bounding box should TIGHTLY surround the number text with a small padding (~5% of the label size on each side).
+CRITICAL: Return the CENTER POINT of each label, NOT a bounding box.
+- cx = horizontal center of the number text as fraction of TOTAL page width (0 to 1)
+- cy = vertical center of the number text as fraction of TOTAL page height (0 to 1)
+- (0, 0) = absolute top-left corner of the ENTIRE page (including margins, headers, whitespace)
+- (1, 1) = absolute bottom-right corner of the ENTIRE page
 
 Article numbers can be: single digits (1, 2, 12), dash-separated (201-1, 202-33, 201-401).
 Do NOT include page numbers, SN numbers, model names, or other non-article-number text.`,
@@ -481,14 +480,8 @@ Do NOT include page numbers, SN numbers, model names, or other non-article-numbe
                   type: "text",
                   text: `Detect ALL article number labels/callouts on this SBOM diagram page.
 
-Return bounding boxes as normalized coordinates (x, y, w, h) where:
-- x = left edge position as fraction of TOTAL page width (0 to 1)
-- y = top edge position as fraction of TOTAL page height (0 to 1)  
-- w = box width as fraction of TOTAL page width
-- h = box height as fraction of TOTAL page height
-- The coordinate system covers the ENTIRE page from corner to corner, including margins and headers.
-
-Make the bounding boxes slightly larger than the text to ensure the number is fully contained within the box.`,
+For each label, return its CENTER POINT as (cx, cy) normalized to the full page dimensions.
+The coordinate system covers the ENTIRE page from corner to corner, including all margins and headers.`,
                 },
                 {
                   type: "image_url",
@@ -512,13 +505,11 @@ Make the bounding boxes slightly larger than the text to ensure the number is fu
                         type: "object",
                         properties: {
                           article_number: { type: "string" },
-                          x_norm: { type: "number", description: "Left edge as fraction of total page width (0-1)" },
-                          y_norm: { type: "number", description: "Top edge as fraction of total page height (0-1)" },
-                          w_norm: { type: "number", description: "Width as fraction of total page width (0-1)" },
-                          h_norm: { type: "number", description: "Height as fraction of total page height (0-1)" },
+                          cx: { type: "number", description: "Horizontal center as fraction of total page width (0-1)" },
+                          cy: { type: "number", description: "Vertical center as fraction of total page height (0-1)" },
                           confidence: { type: "number", description: "0-1 confidence score" },
                         },
-                        required: ["article_number", "x_norm", "y_norm", "w_norm", "h_norm"],
+                        required: ["article_number", "cx", "cy"],
                       },
                     },
                   },
@@ -533,20 +524,24 @@ Make the bounding boxes slightly larger than the text to ensure the number is fu
 
         if (hsResult.hotspots?.length > 0) {
           const seen = new Map<string, any>();
-          const PAD = 0.005;
+          // Fixed box size around center point
+          const BOX_W = 0.035;
+          const BOX_H = 0.025;
           for (const hs of hsResult.hotspots) {
             const articleNum = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
             if (!/^\d+(-\d+)?$/.test(articleNum)) continue;
 
-            const key = `${articleNum}_${Math.round(hs.x_norm * 10)}_${Math.round(hs.y_norm * 10)}`;
+            const cx = hs.cx ?? hs.x_norm ?? 0;
+            const cy = hs.cy ?? hs.y_norm ?? 0;
+            const key = `${articleNum}_${Math.round(cx * 20)}_${Math.round(cy * 20)}`;
             if (!seen.has(key) || (hs.confidence || 0.8) > (seen.get(key).confidence || 0.8)) {
               seen.set(key, {
                 diagram_page_id: dp.id,
                 article_number: articleNum,
-                x_norm: Math.max(0, Math.min(1, hs.x_norm - PAD)),
-                y_norm: Math.max(0, Math.min(1, hs.y_norm - PAD)),
-                w_norm: Math.max(0.015, Math.min(0.3, hs.w_norm + PAD * 2)),
-                h_norm: Math.max(0.015, Math.min(0.3, hs.h_norm + PAD * 2)),
+                x_norm: Math.max(0, cx - BOX_W / 2),
+                y_norm: Math.max(0, cy - BOX_H / 2),
+                w_norm: BOX_W,
+                h_norm: BOX_H,
                 source: "auto_vision",
                 confidence: hs.confidence ?? 0.8,
               });
@@ -582,11 +577,14 @@ Make the bounding boxes slightly larger than the text to ensure the number is fu
       }
     };
 
-    // Build ALL tasks (parts + hotspots) and process in mixed batches of 5
-    const allTasks: (() => Promise<void>)[] = [
-      ...diagramPages2.map(dp => () => processHotspotPage(dp)),
-      ...ptPages.map(p => () => extractPartsFromPage(p)),
-    ];
+    // Build tasks: PARTS FIRST (faster, text-based), then hotspots (slower, vision)
+    const allTasks: (() => Promise<void>)[] = [];
+    // Interleave: add parts tasks and hotspot tasks alternately
+    const maxLen = Math.max(ptPages.length, diagramPages2.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (i < ptPages.length) allTasks.push(() => extractPartsFromPage(ptPages[i]));
+      if (i < diagramPages2.length) allTasks.push(() => processHotspotPage(diagramPages2[i]));
+    }
 
     for (let i = 0; i < allTasks.length; i += 5) {
       const batch = allTasks.slice(i, i + 5);

@@ -55,6 +55,8 @@ export function DiagramHotspotViewer({
   pageIndex,
   hotspots,
   editable = false,
+  partsCatalog,
+  modelKey,
   onAddHotspot,
   onUpdateHotspot,
   onDeleteHotspot,
