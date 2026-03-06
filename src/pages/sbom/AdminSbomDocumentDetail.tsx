@@ -132,22 +132,6 @@ export default function AdminSbomDocumentDetail() {
   const filteredPages = showNeedsReviewOnly ? pages.filter(p => (p as any).needs_review) : pages;
   const currentPage = filteredPages[currentPageIndex];
 
-  // Fetch hotspots for current page
-  const { data: hotspots = [] } = useQuery({
-    queryKey: ["sbom-hotspots", currentPage?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sbom_diagram_hotspots")
-        .select("*")
-        .eq("diagram_page_id", currentPage!.id);
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!currentPage?.id,
-  });
-
-  const autoHotspots = hotspots.filter(h => h.source !== "manual");
-  const manualHotspots = hotspots.filter(h => h.source === "manual");
   const needsReviewPages = pages.filter(p => (p as any).needs_review);
 
   // Hotspot mutations
