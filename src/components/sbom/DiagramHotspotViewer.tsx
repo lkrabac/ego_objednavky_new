@@ -352,7 +352,9 @@ export function DiagramHotspotViewer({
                 </TooltipTrigger>
                 <TooltipContent>
                   <p>Číslo dielu: <strong>{hs.article_number}</strong></p>
-                  <p className="text-xs text-muted-foreground">{hs.source === "auto" ? "Automaticky" : "Manuálne"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {hs.source === "manual" ? "Manuálne" : hs.source === "auto_textlayer" ? "Auto (text)" : hs.source === "auto_vision" ? "Auto (vision)" : "Automaticky"}
+                  </p>
                 </TooltipContent>
               </Tooltip>
             ))}
