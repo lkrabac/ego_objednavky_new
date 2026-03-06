@@ -330,7 +330,15 @@ export default function AdminSbomDocumentDetail() {
               </CardHeader>
               <CardContent>
                 {pdfUrl && (
-                  <PdfPageViewer pdfUrl={pdfUrl} pageIndex={currentPageIndex} width={700} />
+                  <DiagramHotspotViewer
+                    pdfUrl={pdfUrl}
+                    pageIndex={currentPageIndex}
+                    hotspots={hotspots}
+                    editable
+                    onAddHotspot={(hs) => addHotspot.mutate(hs)}
+                    onUpdateHotspot={(id, data) => updateHotspot.mutate({ id, data })}
+                    onDeleteHotspot={(id) => deleteHotspot.mutate(id)}
+                  />
                 )}
               </CardContent>
             </Card>
