@@ -195,14 +195,36 @@ export default function CreateSbomOrder() {
     });
   }, [modelIndex, snSearch]);
 
-  // Quick-add handler
+  // Quick-add handler — page-aware lookup
   const handleQuickAdd = () => {
     const num = quickAddNumber.trim();
     if (!num) return;
 
-    const catalogMatch = modelParts.find(
+    // 1. Parts on the current page
+    const currentPageIdx = currentPage?.page_index;
+    const pageParts = currentPageIdx != null
+      ? modelParts.filter((p: any) => p.source_page_index === currentPageIdx)
+      : [];
+
+    // 2. Try exact match on current page parts first
+    let catalogMatch = pageParts.find(
       (p: any) => String(p.article_number).trim() === num
     );
+
+    // 3. Try suffix match — e.g. input "9" matches article_number "202.9" or "202-9"
+    if (!catalogMatch && pageParts.length > 0) {
+      catalogMatch = pageParts.find((p: any) => {
+        const art = String(p.article_number).trim();
+        return art.endsWith(`.${num}`) || art.endsWith(`-${num}`) || art.endsWith(`_${num}`);
+      });
+    }
+
+    // 4. Fallback: exact match across all model parts
+    if (!catalogMatch) {
+      catalogMatch = modelParts.find(
+        (p: any) => String(p.article_number).trim() === num
+      );
+    }
 
     if (!catalogMatch) {
       toast.error(`Diel s číslom ${num} nebol nájdený v katalógu pre tento model`);
@@ -210,7 +232,7 @@ export default function CreateSbomOrder() {
     }
 
     addItemToCart({
-      article_number: num,
+      article_number: (catalogMatch as any).article_number,
       qty: quickAddQty,
       diagram_code: currentPage?.diagram_code || null,
       page_index: currentPage?.page_index ?? null,
