@@ -226,6 +226,18 @@ export default function CreateSbomOrder() {
         changed_by: user!.id,
       });
 
+      // Send email notification (fire and forget)
+      const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
+      supabase.functions.invoke("notify-sbom-order", {
+        body: {
+          orderNumber: order.order_number,
+          companyName: "Dealer", // profile name not available here easily
+          modelKey: selectedModelKey,
+          categoryName: selectedCategory?.name,
+          items: cart.map((i) => ({ article_number: i.article_number, qty: i.qty })),
+        },
+      }).catch(console.error);
+
       return order;
     },
     onSuccess: (order) => {
