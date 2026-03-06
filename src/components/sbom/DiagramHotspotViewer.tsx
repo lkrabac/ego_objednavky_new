@@ -38,6 +38,7 @@ interface DiagramHotspotViewerProps {
   onAddHotspot?: (hotspot: Omit<Hotspot, "id" | "source">) => void;
   onUpdateHotspot?: (id: string, data: Partial<Hotspot>) => void;
   onDeleteHotspot?: (id: string) => void;
+  onHotspotClick?: (hotspot: Hotspot) => void;
 }
 
 export function DiagramHotspotViewer({
