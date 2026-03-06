@@ -49,6 +49,7 @@ export function DiagramHotspotViewer({
   onAddHotspot,
   onUpdateHotspot,
   onDeleteHotspot,
+  onHotspotClick,
 }: DiagramHotspotViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
