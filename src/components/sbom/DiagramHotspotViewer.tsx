@@ -316,7 +316,11 @@ export function DiagramHotspotViewer({
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (!addMode && editable) openEdit(hs);
+                      if (onHotspotClick && !editable) {
+                        onHotspotClick(hs);
+                      } else if (!addMode && editable) {
+                        openEdit(hs);
+                      }
                     }}
                   >
                     <span className="absolute -top-5 left-0 text-[10px] font-bold bg-primary text-primary-foreground px-1 rounded whitespace-nowrap">
