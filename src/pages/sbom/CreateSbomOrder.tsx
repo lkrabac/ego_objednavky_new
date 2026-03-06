@@ -20,8 +20,8 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, ArrowRight, ShoppingCart, Trash2, Plus, Minus, ChevronLeft, ChevronRight, Send } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, ArrowRight, ShoppingCart, Trash2, Plus, Minus, ChevronLeft, ChevronRight, Send, Search } from "lucide-react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,6 +34,8 @@ interface CartItem {
   qty: number;
   diagram_code: string | null;
   page_index: number | null;
+  description?: string;
+  part_number?: string;
 }
 
 type WizardStep = "category" | "model" | "diagram" | "review";
@@ -50,6 +52,7 @@ export default function CreateSbomOrder() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [note, setNote] = useState("");
+  const [snSearch, setSnSearch] = useState("");
 
   // Hotspot click popup
   const [hotspotPopup, setHotspotPopup] = useState(false);
@@ -57,6 +60,8 @@ export default function CreateSbomOrder() {
   const [popupQty, setPopupQty] = useState(1);
   const [popupDiagramCode, setPopupDiagramCode] = useState<string | null>(null);
   const [popupPageIndex, setPopupPageIndex] = useState<number | null>(null);
+  const [popupDescription, setPopupDescription] = useState("");
+  const [popupPartNumber, setPopupPartNumber] = useState("");
 
   // Fetch categories
   const { data: categories = [] } = useQuery({
@@ -84,6 +89,21 @@ export default function CreateSbomOrder() {
     enabled: !!selectedCategoryId,
   });
 
+  // Fetch model index for selected document
+  const { data: modelIndex = [] } = useQuery({
+    queryKey: ["sbom-model-index", selectedDocumentId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sbom_model_index")
+        .select("*")
+        .eq("document_id", selectedDocumentId!)
+        .order("model");
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!selectedDocumentId,
+  });
+
   // Fetch model sections for selected document
   const { data: sections = [] } = useQuery({
     queryKey: ["sbom-sections", selectedDocumentId],
@@ -99,7 +119,7 @@ export default function CreateSbomOrder() {
     enabled: !!selectedDocumentId,
   });
 
-  // Fetch pages for selected document (filtered by model section range)
+  // Fetch pages for selected document
   const { data: allPages = [] } = useQuery({
     queryKey: ["sbom-pages", selectedDocumentId],
     queryFn: async () => {
@@ -114,11 +134,30 @@ export default function CreateSbomOrder() {
     enabled: !!selectedDocumentId,
   });
 
-  // Filter pages by selected model
+  // Fetch parts catalog for selected document
+  const { data: partsCatalog = [] } = useQuery({
+    queryKey: ["sbom-parts-catalog", selectedDocumentId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sbom_parts_catalog_items")
+        .select("*")
+        .eq("document_id", selectedDocumentId!);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!selectedDocumentId,
+  });
+
+  // Filter pages by selected model (diagram pages only)
   const selectedSection = sections.find((s) => s.model_key === selectedModelKey);
   const pages = selectedSection
-    ? allPages.filter((p) => p.page_index >= selectedSection.start_page && p.page_index <= selectedSection.end_page)
-    : allPages;
+    ? allPages.filter(
+        (p) =>
+          p.page_index >= selectedSection.start_page &&
+          p.page_index <= selectedSection.end_page &&
+          ((p as any).page_type === "diagram" || (p as any).page_type === "intro" || !(p as any).page_type)
+      )
+    : allPages.filter(p => (p as any).page_type === "diagram" || !(p as any).page_type);
 
   const currentPage = pages[currentPageIndex];
 
@@ -142,6 +181,19 @@ export default function CreateSbomOrder() {
     ? supabase.storage.from("sbom-documents").getPublicUrl(selectedDoc.storage_path).data.publicUrl
     : null;
 
+  // SN-based model filtering
+  const filteredModelIndex = useMemo(() => {
+    if (!snSearch.trim()) return modelIndex;
+    const sn = parseInt(snSearch.trim());
+    if (isNaN(sn)) return modelIndex;
+    return modelIndex.filter((m: any) => {
+      const start = parseInt(m.sn_start);
+      const end = parseInt(m.sn_end);
+      if (isNaN(start) || isNaN(end)) return true;
+      return sn >= start && sn <= end;
+    });
+  }, [modelIndex, snSearch]);
+
   // Cart helpers
   const addToCart = () => {
     if (!popupArticle.trim()) return;
@@ -159,6 +211,8 @@ export default function CreateSbomOrder() {
           qty: popupQty,
           diagram_code: popupDiagramCode,
           page_index: popupPageIndex,
+          description: popupDescription || undefined,
+          part_number: popupPartNumber || undefined,
         },
       ];
     });
@@ -175,10 +229,19 @@ export default function CreateSbomOrder() {
     setCart((prev) => prev.map((i) => (i.article_number === article ? { ...i, qty } : i)));
   };
 
-  // Handle hotspot click
+  // Handle hotspot click — lookup parts catalog
   const handleHotspotClick = (hs: any) => {
-    setPopupArticle(hs.article_number);
-    setPopupQty(1);
+    const normalizedArticle = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
+    
+    // Lookup in parts catalog
+    const catalogMatch = partsCatalog.find(
+      (p: any) => p.article_number === normalizedArticle && (!selectedModelKey || p.model_key === selectedModelKey)
+    );
+
+    setPopupArticle(normalizedArticle);
+    setPopupQty(catalogMatch?.default_qty || 1);
+    setPopupDescription(catalogMatch?.description || "");
+    setPopupPartNumber(catalogMatch?.part_number || "");
     setPopupDiagramCode(currentPage?.diagram_code || null);
     setPopupPageIndex(currentPage?.page_index ?? null);
     setHotspotPopup(true);
@@ -189,8 +252,6 @@ export default function CreateSbomOrder() {
     mutationFn: async () => {
       if (cart.length === 0) throw new Error("Košík je prázdny");
 
-      const cat = categories.find((c) => c.id === selectedCategoryId);
-
       // Create order
       const { data: order, error: orderError } = await supabase
         .from("sbom_orders")
@@ -200,7 +261,7 @@ export default function CreateSbomOrder() {
           model_key: selectedModelKey,
           status: "prijate" as any,
           note: note || null,
-          order_number: "", // trigger will generate
+          order_number: "",
         })
         .select()
         .single();
@@ -226,14 +287,13 @@ export default function CreateSbomOrder() {
         changed_by: user!.id,
       });
 
-      // Send email notification (fire and forget)
-      const catForEmail = categories.find((c) => c.id === selectedCategoryId);
+      // Send email notification
       supabase.functions.invoke("notify-sbom-order", {
         body: {
           orderNumber: order.order_number,
-          companyName: "Dealer", // profile name not available here easily
+          companyName: "Dealer",
           modelKey: selectedModelKey,
-          categoryName: catForEmail?.name,
+          categoryName: categories.find((c) => c.id === selectedCategoryId)?.name,
           items: cart.map((i) => ({ article_number: i.article_number, qty: i.qty })),
         },
       }).catch(console.error);
@@ -326,10 +386,7 @@ export default function CreateSbomOrder() {
                 </div>
               )}
               <div className="flex justify-end mt-4">
-                <Button
-                  disabled={!selectedCategoryId}
-                  onClick={goToModel}
-                >
+                <Button disabled={!selectedCategoryId} onClick={goToModel}>
                   Ďalej <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
@@ -337,11 +394,11 @@ export default function CreateSbomOrder() {
           </Card>
         )}
 
-        {/* Step: Model */}
+        {/* Step: Model — now uses model index with SN lookup */}
         {step === "model" && (
           <Card>
             <CardHeader>
-              <CardTitle>Vyberte dokument a model</CardTitle>
+              <CardTitle>Vyberte model</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {documents.length > 1 && (
@@ -365,34 +422,102 @@ export default function CreateSbomOrder() {
                 </div>
               )}
 
-              {selectedDocumentId && sections.length > 0 && (
-                <div>
-                  <Label>Model</Label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-2">
-                    {sections.map((s) => (
-                      <button
-                        key={s.id}
-                        className={`p-3 rounded-lg border text-left transition-colors ${
-                          selectedModelKey === s.model_key
-                            ? "border-primary bg-primary/5"
-                            : "border-border hover:border-primary/50"
-                        }`}
-                        onClick={() => setSelectedModelKey(s.model_key)}
-                      >
-                        <span className="font-medium">{s.model_key}</span>
-                        <span className="block text-xs text-muted-foreground mt-1">
-                          Strany {s.start_page + 1}–{s.end_page + 1}
-                        </span>
-                      </button>
-                    ))}
+              {selectedDocumentId && (
+                <>
+                  {/* SN Search */}
+                  <div>
+                    <Label>Vyhľadať podľa sériového čísla (voliteľné)</Label>
+                    <div className="flex gap-2 mt-1">
+                      <div className="relative flex-1">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input
+                          value={snSearch}
+                          onChange={(e) => setSnSearch(e.target.value)}
+                          placeholder="Zadajte SN pre odporučenie modelu..."
+                          className="pl-9"
+                        />
+                      </div>
+                      {snSearch && (
+                        <Button variant="ghost" size="sm" onClick={() => setSnSearch("")}>
+                          Vyčistiť
+                        </Button>
+                      )}
+                    </div>
+                    {snSearch && filteredModelIndex.length === 0 && (
+                      <p className="text-sm text-destructive mt-1">Žiadny model pre toto SN</p>
+                    )}
+                    {snSearch && filteredModelIndex.length > 0 && filteredModelIndex.length < modelIndex.length && (
+                      <p className="text-sm text-muted-foreground mt-1">
+                        Odporúčané modely: {filteredModelIndex.length} z {modelIndex.length}
+                      </p>
+                    )}
                   </div>
-                </div>
-              )}
 
-              {selectedDocumentId && sections.length === 0 && (
-                <p className="text-muted-foreground">
-                  Žiadne model sekcie v tomto dokumente. Môžete prehliadať všetky strany.
-                </p>
+                  {/* Model index list */}
+                  {modelIndex.length > 0 ? (
+                    <div>
+                      <Label>Model z indexu</Label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2 max-h-[400px] overflow-y-auto">
+                        {(snSearch ? filteredModelIndex : modelIndex).map((m: any) => {
+                          const modelKey = `${m.model}${m.version ? `_${m.version}` : ""}`;
+                          const matchingSection = sections.find(s => s.model_key === modelKey);
+                          return (
+                            <button
+                              key={m.id}
+                              className={`p-3 rounded-lg border text-left transition-colors ${
+                                selectedModelKey === modelKey
+                                  ? "border-primary bg-primary/5"
+                                  : "border-border hover:border-primary/50"
+                              } ${!matchingSection ? "opacity-60" : ""}`}
+                              onClick={() => {
+                                setSelectedModelKey(modelKey);
+                              }}
+                            >
+                              <span className="font-medium">{m.model}</span>
+                              {m.version && <span className="text-muted-foreground ml-1">v{m.version}</span>}
+                              <div className="text-xs text-muted-foreground mt-1 space-y-0.5">
+                                {m.year && <span className="block">Rok: {m.year}</span>}
+                                {m.sn_start && (
+                                  <span className="block">SN: {m.sn_start} – {m.sn_end || "?"}</span>
+                                )}
+                                {matchingSection && (
+                                  <span className="block">Strany {matchingSection.start_page + 1}–{matchingSection.end_page + 1}</span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : sections.length > 0 ? (
+                    /* Fallback to model sections if no index */
+                    <div>
+                      <Label>Model</Label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-2">
+                        {sections.map((s) => (
+                          <button
+                            key={s.id}
+                            className={`p-3 rounded-lg border text-left transition-colors ${
+                              selectedModelKey === s.model_key
+                                ? "border-primary bg-primary/5"
+                                : "border-border hover:border-primary/50"
+                            }`}
+                            onClick={() => setSelectedModelKey(s.model_key)}
+                          >
+                            <span className="font-medium">{s.model_key}</span>
+                            <span className="block text-xs text-muted-foreground mt-1">
+                              Strany {s.start_page + 1}–{s.end_page + 1}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      Žiadne modely v tomto dokumente. Môžete prehliadať všetky strany.
+                    </p>
+                  )}
+                </>
               )}
 
               <div className="flex justify-between">
@@ -447,12 +572,14 @@ export default function CreateSbomOrder() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <DiagramHotspotViewer
-                    pdfUrl={pdfUrl}
-                    pageIndex={currentPage?.page_index ?? 0}
-                    hotspots={hotspots}
-                    onHotspotClick={handleHotspotClick}
-                  />
+                  {currentPage && (
+                    <DiagramHotspotViewer
+                      pdfUrl={pdfUrl}
+                      pageIndex={currentPage.page_index}
+                      hotspots={hotspots}
+                      onHotspotClick={handleHotspotClick}
+                    />
+                  )}
                 </CardContent>
               </Card>
 
@@ -489,9 +616,9 @@ export default function CreateSbomOrder() {
                         >
                           <div>
                             <span className="font-medium">{item.article_number}</span>
-                            {item.diagram_code && (
-                              <span className="text-xs text-muted-foreground ml-1">
-                                (D{item.diagram_code})
+                            {item.description && (
+                              <span className="block text-xs text-muted-foreground truncate max-w-[120px]">
+                                {item.description}
                               </span>
                             )}
                           </div>
@@ -562,7 +689,15 @@ export default function CreateSbomOrder() {
                       key={item.article_number}
                       className="flex items-center justify-between p-2 rounded border border-border text-sm"
                     >
-                      <span className="font-medium">{item.article_number}</span>
+                      <div>
+                        <span className="font-medium">{item.article_number}</span>
+                        {item.description && (
+                          <span className="text-xs text-muted-foreground ml-2">{item.description}</span>
+                        )}
+                        {item.part_number && (
+                          <span className="text-xs text-muted-foreground ml-1">[{item.part_number}]</span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-3">
                         {item.diagram_code && (
                           <span className="text-xs text-muted-foreground">Diagram {item.diagram_code}</span>
@@ -591,7 +726,7 @@ export default function CreateSbomOrder() {
         )}
       </div>
 
-      {/* Hotspot click popup */}
+      {/* Hotspot click popup — with parts catalog info */}
       <Dialog open={hotspotPopup} onOpenChange={setHotspotPopup}>
         <DialogContent>
           <DialogHeader>
@@ -602,6 +737,18 @@ export default function CreateSbomOrder() {
               <Label>Číslo dielu</Label>
               <Input value={popupArticle} readOnly className="bg-muted" />
             </div>
+            {popupPartNumber && (
+              <div>
+                <Label>Part Number</Label>
+                <Input value={popupPartNumber} readOnly className="bg-muted" />
+              </div>
+            )}
+            {popupDescription && (
+              <div>
+                <Label>Popis</Label>
+                <Input value={popupDescription} readOnly className="bg-muted" />
+              </div>
+            )}
             <div>
               <Label>Množstvo</Label>
               <div className="flex items-center gap-2">
@@ -639,7 +786,7 @@ export default function CreateSbomOrder() {
         </DialogContent>
       </Dialog>
 
-      {/* Cart dialog (mobile / full view) */}
+      {/* Cart dialog */}
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -657,8 +804,8 @@ export default function CreateSbomOrder() {
                   >
                     <div>
                       <span className="font-medium">{item.article_number}</span>
-                      {item.diagram_code && (
-                        <span className="text-xs text-muted-foreground ml-1">(D{item.diagram_code})</span>
+                      {item.description && (
+                        <span className="block text-xs text-muted-foreground">{item.description}</span>
                       )}
                     </div>
                     <div className="flex items-center gap-1">
