@@ -154,7 +154,7 @@ export default function DealerSbomDashboard() {
                 </TableHeader>
                 <TableBody>
                   {filtered.map((order) => {
-                    const st = STATUS_LABELS[order.status] || { label: order.status, variant: "outline" as const };
+                    const st = SBOM_STATUS_LABELS[order.status] || { label: order.status, variant: "outline" as const };
                     return (
                       <TableRow
                         key={order.id}
