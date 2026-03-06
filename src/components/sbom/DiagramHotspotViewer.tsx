@@ -27,7 +27,7 @@ interface Hotspot {
   y_norm: number;
   w_norm: number;
   h_norm: number;
-  source: "auto" | "manual";
+  source: "auto" | "manual" | "auto_textlayer" | "auto_vision";
 }
 
 interface DiagramHotspotViewerProps {
