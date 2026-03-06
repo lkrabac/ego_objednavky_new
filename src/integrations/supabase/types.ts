@@ -370,6 +370,7 @@ export type Database = {
       sbom_diagram_hotspots: {
         Row: {
           article_number: string
+          confidence: number | null
           diagram_page_id: string
           h_norm: number
           id: string
@@ -381,6 +382,7 @@ export type Database = {
         }
         Insert: {
           article_number: string
+          confidence?: number | null
           diagram_page_id: string
           h_norm: number
           id?: string
@@ -392,6 +394,7 @@ export type Database = {
         }
         Update: {
           article_number?: string
+          confidence?: number | null
           diagram_page_id?: string
           h_norm?: number
           id?: string
@@ -416,24 +419,36 @@ export type Database = {
           diagram_code: string | null
           document_id: string
           id: string
+          model_key_from_header: string | null
           model_section_id: string | null
+          needs_review: boolean | null
           page_index: number
+          page_label_text: string | null
+          page_type: string | null
           rendered_image_url: string | null
         }
         Insert: {
           diagram_code?: string | null
           document_id: string
           id?: string
+          model_key_from_header?: string | null
           model_section_id?: string | null
+          needs_review?: boolean | null
           page_index: number
+          page_label_text?: string | null
+          page_type?: string | null
           rendered_image_url?: string | null
         }
         Update: {
           diagram_code?: string | null
           document_id?: string
           id?: string
+          model_key_from_header?: string | null
           model_section_id?: string | null
+          needs_review?: boolean | null
           page_index?: number
+          page_label_text?: string | null
+          page_type?: string | null
           rendered_image_url?: string | null
         }
         Relationships: [
@@ -484,6 +499,44 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "sbom_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sbom_model_index: {
+        Row: {
+          document_id: string
+          id: string
+          model: string
+          sn_end: string | null
+          sn_start: string | null
+          version: string | null
+          year: string | null
+        }
+        Insert: {
+          document_id: string
+          id?: string
+          model: string
+          sn_end?: string | null
+          sn_start?: string | null
+          version?: string | null
+          year?: string | null
+        }
+        Update: {
+          document_id?: string
+          id?: string
+          model?: string
+          sn_end?: string | null
+          sn_start?: string | null
+          version?: string | null
+          year?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_model_index_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_documents"
             referencedColumns: ["id"]
           },
         ]
@@ -634,6 +687,53 @@ export type Database = {
           },
         ]
       }
+      sbom_parts_catalog_items: {
+        Row: {
+          article_number: string
+          default_qty: number | null
+          description: string | null
+          document_id: string
+          id: string
+          model_key: string
+          part_number: string | null
+          replacement: string | null
+          source_page_index: number | null
+          technical_notes: string | null
+        }
+        Insert: {
+          article_number: string
+          default_qty?: number | null
+          description?: string | null
+          document_id: string
+          id?: string
+          model_key: string
+          part_number?: string | null
+          replacement?: string | null
+          source_page_index?: number | null
+          technical_notes?: string | null
+        }
+        Update: {
+          article_number?: string
+          default_qty?: number | null
+          description?: string | null
+          document_id?: string
+          id?: string
+          model_key?: string
+          part_number?: string | null
+          replacement?: string | null
+          source_page_index?: number | null
+          technical_notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_parts_catalog_items_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
@@ -684,7 +784,7 @@ export type Database = {
       payment_terms: "normal_21" | "fast_3"
       product_category: "stroje" | "baterie_ridery_traktory" | "prislusenstvo"
       sbom_document_status: "uploading" | "processing" | "ready" | "error"
-      sbom_hotspot_source: "auto" | "manual"
+      sbom_hotspot_source: "auto" | "manual" | "auto_textlayer" | "auto_vision"
       sbom_order_status:
         | "draft"
         | "prijate"
@@ -839,7 +939,7 @@ export const Constants = {
       payment_terms: ["normal_21", "fast_3"],
       product_category: ["stroje", "baterie_ridery_traktory", "prislusenstvo"],
       sbom_document_status: ["uploading", "processing", "ready", "error"],
-      sbom_hotspot_source: ["auto", "manual"],
+      sbom_hotspot_source: ["auto", "manual", "auto_textlayer", "auto_vision"],
       sbom_order_status: [
         "draft",
         "prijate",
