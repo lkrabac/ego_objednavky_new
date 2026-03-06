@@ -33,7 +33,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { PdfPageViewer } from "@/components/sbom/PdfPageViewer";
+import { DiagramHotspotViewer } from "@/components/sbom/DiagramHotspotViewer";
 
 export default function AdminSbomDocumentDetail() {
   const { id: documentId } = useParams<{ id: string }>();
@@ -96,6 +96,65 @@ export default function AdminSbomDocumentDetail() {
     : null;
 
   const currentPage = pages[currentPageIndex];
+
+  // Fetch hotspots for current page
+  const { data: hotspots = [] } = useQuery({
+    queryKey: ["sbom-hotspots", currentPage?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sbom_diagram_hotspots")
+        .select("*")
+        .eq("diagram_page_id", currentPage!.id);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!currentPage?.id,
+  });
+
+  // Hotspot mutations
+  const addHotspot = useMutation({
+    mutationFn: async (hs: { article_number: string; x_norm: number; y_norm: number; w_norm: number; h_norm: number }) => {
+      const { error } = await supabase.from("sbom_diagram_hotspots").insert({
+        diagram_page_id: currentPage!.id,
+        article_number: hs.article_number,
+        x_norm: hs.x_norm,
+        y_norm: hs.y_norm,
+        w_norm: hs.w_norm,
+        h_norm: hs.h_norm,
+        source: "manual" as any,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sbom-hotspots", currentPage?.id] });
+      toast.success("Hotspot pridaný");
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const updateHotspot = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const { error } = await supabase.from("sbom_diagram_hotspots").update(data).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sbom-hotspots", currentPage?.id] });
+      toast.success("Hotspot upravený");
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const deleteHotspot = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("sbom_diagram_hotspots").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sbom-hotspots", currentPage?.id] });
+      toast.success("Hotspot zmazaný");
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
 
   // Save diagram_code for current page
   const updatePageDiagramCode = useMutation({
@@ -271,7 +330,15 @@ export default function AdminSbomDocumentDetail() {
               </CardHeader>
               <CardContent>
                 {pdfUrl && (
-                  <PdfPageViewer pdfUrl={pdfUrl} pageIndex={currentPageIndex} width={700} />
+                  <DiagramHotspotViewer
+                    pdfUrl={pdfUrl}
+                    pageIndex={currentPageIndex}
+                    hotspots={hotspots}
+                    editable
+                    onAddHotspot={(hs) => addHotspot.mutate(hs)}
+                    onUpdateHotspot={(id, data) => updateHotspot.mutate({ id, data })}
+                    onDeleteHotspot={(id) => deleteHotspot.mutate(id)}
+                  />
                 )}
               </CardContent>
             </Card>
