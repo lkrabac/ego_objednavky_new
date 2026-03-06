@@ -335,7 +335,14 @@ export function DiagramHotspotViewer({
                     }}
                   >
                     <span className="absolute -top-5 left-0 text-[10px] font-bold bg-primary text-primary-foreground px-1 rounded whitespace-nowrap">
-                      {hs.article_number}
+                      {(() => {
+                        const catalogMatch = partsCatalog?.find(
+                          (c) => c.article_number === hs.article_number && (!modelKey || c.model_key === modelKey)
+                        );
+                        return catalogMatch?.part_number
+                          ? `${hs.article_number} → ${catalogMatch.part_number}`
+                          : hs.article_number;
+                      })()}
                     </span>
                     {editable && !addMode && (
                       <div className="absolute -top-5 right-0 hidden group-hover:flex gap-0.5">

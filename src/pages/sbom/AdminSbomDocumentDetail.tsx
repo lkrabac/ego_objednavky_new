@@ -465,6 +465,8 @@ export default function AdminSbomDocumentDetail() {
                         pageIndex={currentPage.page_index}
                         hotspots={hotspots}
                         editable
+                        partsCatalog={partsCatalog}
+                        modelKey={(currentPage as any).model_key_from_header || undefined}
                         onAddHotspot={(hs) => addHotspot.mutate(hs)}
                         onUpdateHotspot={(id, data) => updateHotspot.mutate({ id, data })}
                         onDeleteHotspot={(id) => deleteHotspot.mutate(id)}

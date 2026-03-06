@@ -577,6 +577,8 @@ export default function CreateSbomOrder() {
                       pdfUrl={pdfUrl}
                       pageIndex={currentPage.page_index}
                       hotspots={hotspots}
+                      partsCatalog={partsCatalog}
+                      modelKey={selectedModelKey}
                       onHotspotClick={handleHotspotClick}
                     />
                   )}
