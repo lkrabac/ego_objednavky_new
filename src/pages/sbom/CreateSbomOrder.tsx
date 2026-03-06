@@ -233,7 +233,7 @@ export default function CreateSbomOrder() {
           orderNumber: order.order_number,
           companyName: "Dealer", // profile name not available here easily
           modelKey: selectedModelKey,
-          categoryName: selectedCategory?.name,
+          categoryName: catForEmail?.name,
           items: cart.map((i) => ({ article_number: i.article_number, qty: i.qty })),
         },
       }).catch(console.error);
