@@ -14,6 +14,7 @@ import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS, removeDiacritic
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
@@ -344,10 +345,10 @@ export default function CreateOrder() {
               />
             </div>
 
-            {search && filteredProducts.length > 0 && (
-              <div className="border rounded-lg max-h-48 overflow-auto">
+            {filteredProducts.length > 0 && (
+              <ScrollArea className="border rounded-lg max-h-96">
                 <TooltipProvider delayDuration={200}>
-                {filteredProducts.slice(0, 10).map((p) => {
+                {filteredProducts.slice(0, 30).map((p) => {
                   const stock = getStockStatus(p.sku);
                   return (
                     <button
@@ -377,7 +378,7 @@ export default function CreateOrder() {
                   );
                 })}
                 </TooltipProvider>
-              </div>
+              </ScrollArea>
             )}
 
             {lines.length > 0 && (
