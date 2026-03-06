@@ -30,11 +30,20 @@ interface Hotspot {
   source: "auto" | "manual" | "auto_textlayer" | "auto_vision";
 }
 
+interface CatalogItem {
+  article_number: string;
+  part_number?: string | null;
+  description?: string | null;
+  model_key: string;
+}
+
 interface DiagramHotspotViewerProps {
   pdfUrl: string;
   pageIndex: number;
   hotspots: Hotspot[];
   editable?: boolean;
+  partsCatalog?: CatalogItem[];
+  modelKey?: string | null;
   onAddHotspot?: (hotspot: Omit<Hotspot, "id" | "source">) => void;
   onUpdateHotspot?: (id: string, data: Partial<Hotspot>) => void;
   onDeleteHotspot?: (id: string) => void;
