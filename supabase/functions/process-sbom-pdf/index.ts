@@ -467,7 +467,7 @@ Also extract the model_key from the page header.`,
       console.error("AI parts extraction error:", partsErr);
     }
 
-    // --- Step 3: Auto-detect hotspots on diagram pages using single-page PDF data URLs ---
+    // --- Step 3: Auto-detect hotspots on diagram pages (parallel batches of 5) ---
     try {
       const { data: diagramPages2 } = await adminClient
         .from("sbom_diagram_pages")
@@ -477,11 +477,10 @@ Also extract the model_key from the page header.`,
         .order("page_index");
 
       if (diagramPages2 && diagramPages2.length > 0) {
-        console.log(`Step 3: Detecting hotspots on ${diagramPages2.length} diagram pages...`);
+        console.log(`Step 3: Detecting hotspots on ${diagramPages2.length} diagram pages (batched)...`);
 
-        for (const dp of diagramPages2) {
+        const processHotspotPage = async (dp: any) => {
           try {
-            // Extract single page as its own PDF and convert to base64 data URL
             const pageDataUrl = await extractSinglePageDataUrl(pdfDoc, dp.page_index);
             console.log(`Processing hotspots for page ${dp.page_index} (data URL length: ${pageDataUrl.length})`);
 
@@ -492,9 +491,16 @@ Also extract the model_key from the page header.`,
                   role: "system",
                   content: `You are detecting article number labels in SBOM exploded-view diagrams.
 Look for numeric labels/callouts in the diagram that reference parts (like 1, 2, 3, 12, 201-1, 202-33, 201-401).
-For each label found, provide the bounding box as normalized coordinates (0-1 range relative to page dimensions).
+
+CRITICAL COORDINATE INSTRUCTIONS:
+- All coordinates MUST be relative to the ENTIRE PAGE including all margins, headers, footers, and whitespace.
+- (0, 0) = absolute top-left corner of the full page.
+- (1, 1) = absolute bottom-right corner of the full page.
+- Do NOT use coordinates relative to the diagram content area only.
+- The bounding box should TIGHTLY surround the number text with a small padding (~5% of the label size on each side).
+
 Article numbers can be: single digits (1, 2, 12), dash-separated (201-1, 202-33, 201-401).
-Do NOT include page numbers, SN numbers, or other non-article-number text.`,
+Do NOT include page numbers, SN numbers, model names, or other non-article-number text.`,
                 },
                 {
                   role: "user",
@@ -502,9 +508,15 @@ Do NOT include page numbers, SN numbers, or other non-article-number text.`,
                     {
                       type: "text",
                       text: `Detect ALL article number labels/callouts on this SBOM diagram page.
-Return bounding boxes as normalized coordinates (x, y, w, h) where all values are between 0 and 1.
-x,y = top-left corner position relative to page width/height.
-w,h = width/height relative to page width/height.`,
+
+Return bounding boxes as normalized coordinates (x, y, w, h) where:
+- x = left edge position as fraction of TOTAL page width (0 to 1)
+- y = top edge position as fraction of TOTAL page height (0 to 1)  
+- w = box width as fraction of TOTAL page width
+- h = box height as fraction of TOTAL page height
+- The coordinate system covers the ENTIRE page from corner to corner, including margins and headers.
+
+Make the bounding boxes slightly larger than the text to ensure the number is fully contained within the box.`,
                     },
                     {
                       type: "image_url",
@@ -528,10 +540,10 @@ w,h = width/height relative to page width/height.`,
                             type: "object",
                             properties: {
                               article_number: { type: "string" },
-                              x_norm: { type: "number", description: "0-1 normalized x position" },
-                              y_norm: { type: "number", description: "0-1 normalized y position" },
-                              w_norm: { type: "number", description: "0-1 normalized width" },
-                              h_norm: { type: "number", description: "0-1 normalized height" },
+                              x_norm: { type: "number", description: "Left edge as fraction of total page width (0-1)" },
+                              y_norm: { type: "number", description: "Top edge as fraction of total page height (0-1)" },
+                              w_norm: { type: "number", description: "Width as fraction of total page width (0-1)" },
+                              h_norm: { type: "number", description: "Height as fraction of total page height (0-1)" },
                               confidence: { type: "number", description: "0-1 confidence score" },
                             },
                             required: ["article_number", "x_norm", "y_norm", "w_norm", "h_norm"],
@@ -549,6 +561,7 @@ w,h = width/height relative to page width/height.`,
 
             if (hsResult.hotspots?.length > 0) {
               const seen = new Map<string, any>();
+              const PAD = 0.005; // Add small padding to each box
               for (const hs of hsResult.hotspots) {
                 const articleNum = String(hs.article_number).replace(/\s+/g, "").replace(/–/g, "-");
                 if (!/^\d+(-\d+)?$/.test(articleNum)) continue;
@@ -558,10 +571,10 @@ w,h = width/height relative to page width/height.`,
                   seen.set(key, {
                     diagram_page_id: dp.id,
                     article_number: articleNum,
-                    x_norm: Math.max(0, Math.min(1, hs.x_norm)),
-                    y_norm: Math.max(0, Math.min(1, hs.y_norm)),
-                    w_norm: Math.max(0.01, Math.min(0.3, hs.w_norm)),
-                    h_norm: Math.max(0.01, Math.min(0.3, hs.h_norm)),
+                    x_norm: Math.max(0, Math.min(1, hs.x_norm - PAD)),
+                    y_norm: Math.max(0, Math.min(1, hs.y_norm - PAD)),
+                    w_norm: Math.max(0.015, Math.min(0.3, hs.w_norm + PAD * 2)),
+                    h_norm: Math.max(0.015, Math.min(0.3, hs.h_norm + PAD * 2)),
                     source: "auto_vision",
                     confidence: hs.confidence ?? 0.8,
                   });
@@ -595,7 +608,15 @@ w,h = width/height relative to page width/height.`,
               .update({ needs_review: true })
               .eq("id", dp.id);
           }
+        };
+
+        // Process in batches of 5
+        for (let i = 0; i < diagramPages2.length; i += 5) {
+          const batch = diagramPages2.slice(i, i + 5);
+          console.log(`Hotspot batch ${Math.floor(i / 5) + 1}/${Math.ceil(diagramPages2.length / 5)}: pages ${batch.map(b => b.page_index).join(", ")}`);
+          await Promise.allSettled(batch.map(dp => processHotspotPage(dp)));
         }
+        console.log("Step 3 complete: all hotspot batches processed");
       }
     } catch (hotspotErr) {
       console.error("Hotspot detection batch error:", hotspotErr);
