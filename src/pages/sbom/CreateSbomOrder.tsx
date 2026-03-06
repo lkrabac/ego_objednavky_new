@@ -189,7 +189,7 @@ export default function CreateSbomOrder() {
     mutationFn: async () => {
       if (cart.length === 0) throw new Error("Košík je prázdny");
 
-      const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
+      const cat = categories.find((c) => c.id === selectedCategoryId);
 
       // Create order
       const { data: order, error: orderError } = await supabase
