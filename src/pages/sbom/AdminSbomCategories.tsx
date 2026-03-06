@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 
 export default function AdminSbomCategories() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [newCategoryName, setNewCategoryName] = useState("");
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
