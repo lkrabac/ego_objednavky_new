@@ -80,12 +80,14 @@ export function OrderStatusTimeline({ currentStatus, history }: OrderStatusTimel
               </div>
             ) : (
               <div className="flex items-center w-full">
-                {index > 0 && (
+                {index > 0 ? (
                   <div
                     className={`h-0.5 flex-1 ${
                       index <= currentIndex ? "bg-success" : "bg-muted-foreground/20"
                     }`}
                   />
+                ) : (
+                  <div className="flex-1" />
                 )}
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border-2 transition-colors ${
@@ -102,12 +104,14 @@ export function OrderStatusTimeline({ currentStatus, history }: OrderStatusTimel
                     <span className="text-xs font-bold">{index + 1}</span>
                   )}
                 </div>
-                {index < TIMELINE_STATUSES.length - 1 && (
+                {index < TIMELINE_STATUSES.length - 1 ? (
                   <div
                     className={`h-0.5 flex-1 ${
                       index < currentIndex ? "bg-success" : "bg-muted-foreground/20"
                     }`}
                   />
+                ) : (
+                  <div className="flex-1" />
                 )}
               </div>
             )}
