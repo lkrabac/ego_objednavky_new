@@ -1,0 +1,1 @@
+UPDATE sbom_documents SET status = 'ready' WHERE status = 'processing';
