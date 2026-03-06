@@ -33,7 +33,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { PdfPageViewer } from "@/components/sbom/PdfPageViewer";
+import { DiagramHotspotViewer } from "@/components/sbom/DiagramHotspotViewer";
 
 export default function AdminSbomDocumentDetail() {
   const { id: documentId } = useParams<{ id: string }>();
