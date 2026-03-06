@@ -349,6 +349,291 @@ export type Database = {
         }
         Relationships: []
       }
+      sbom_categories: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      sbom_diagram_hotspots: {
+        Row: {
+          article_number: string
+          diagram_page_id: string
+          h_norm: number
+          id: string
+          source: Database["public"]["Enums"]["sbom_hotspot_source"]
+          updated_by: string | null
+          w_norm: number
+          x_norm: number
+          y_norm: number
+        }
+        Insert: {
+          article_number: string
+          diagram_page_id: string
+          h_norm: number
+          id?: string
+          source?: Database["public"]["Enums"]["sbom_hotspot_source"]
+          updated_by?: string | null
+          w_norm: number
+          x_norm: number
+          y_norm: number
+        }
+        Update: {
+          article_number?: string
+          diagram_page_id?: string
+          h_norm?: number
+          id?: string
+          source?: Database["public"]["Enums"]["sbom_hotspot_source"]
+          updated_by?: string | null
+          w_norm?: number
+          x_norm?: number
+          y_norm?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_diagram_hotspots_diagram_page_id_fkey"
+            columns: ["diagram_page_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_diagram_pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sbom_diagram_pages: {
+        Row: {
+          diagram_code: string | null
+          document_id: string
+          id: string
+          model_section_id: string | null
+          page_index: number
+          rendered_image_url: string | null
+        }
+        Insert: {
+          diagram_code?: string | null
+          document_id: string
+          id?: string
+          model_section_id?: string | null
+          page_index: number
+          rendered_image_url?: string | null
+        }
+        Update: {
+          diagram_code?: string | null
+          document_id?: string
+          id?: string
+          model_section_id?: string | null
+          page_index?: number
+          rendered_image_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_diagram_pages_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sbom_diagram_pages_model_section_id_fkey"
+            columns: ["model_section_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_model_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sbom_documents: {
+        Row: {
+          category_id: string
+          filename: string
+          id: string
+          status: Database["public"]["Enums"]["sbom_document_status"]
+          storage_path: string
+          uploaded_at: string
+        }
+        Insert: {
+          category_id: string
+          filename: string
+          id?: string
+          status?: Database["public"]["Enums"]["sbom_document_status"]
+          storage_path: string
+          uploaded_at?: string
+        }
+        Update: {
+          category_id?: string
+          filename?: string
+          id?: string
+          status?: Database["public"]["Enums"]["sbom_document_status"]
+          storage_path?: string
+          uploaded_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_documents_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sbom_model_sections: {
+        Row: {
+          document_id: string
+          end_page: number
+          id: string
+          model_key: string
+          start_page: number
+        }
+        Insert: {
+          document_id: string
+          end_page: number
+          id?: string
+          model_key: string
+          start_page: number
+        }
+        Update: {
+          document_id?: string
+          end_page?: number
+          id?: string
+          model_key?: string
+          start_page?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_model_sections_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sbom_order_items: {
+        Row: {
+          article_number: string
+          diagram_code: string | null
+          id: string
+          page_index: number | null
+          qty: number
+          sbom_order_id: string
+        }
+        Insert: {
+          article_number: string
+          diagram_code?: string | null
+          id?: string
+          page_index?: number | null
+          qty?: number
+          sbom_order_id: string
+        }
+        Update: {
+          article_number?: string
+          diagram_code?: string | null
+          id?: string
+          page_index?: number | null
+          qty?: number
+          sbom_order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_order_items_sbom_order_id_fkey"
+            columns: ["sbom_order_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sbom_order_status_history: {
+        Row: {
+          changed_at: string
+          changed_by: string
+          id: string
+          new_status: Database["public"]["Enums"]["sbom_order_status"]
+          old_status: Database["public"]["Enums"]["sbom_order_status"] | null
+          sbom_order_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by: string
+          id?: string
+          new_status: Database["public"]["Enums"]["sbom_order_status"]
+          old_status?: Database["public"]["Enums"]["sbom_order_status"] | null
+          sbom_order_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string
+          id?: string
+          new_status?: Database["public"]["Enums"]["sbom_order_status"]
+          old_status?: Database["public"]["Enums"]["sbom_order_status"] | null
+          sbom_order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_order_status_history_sbom_order_id_fkey"
+            columns: ["sbom_order_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sbom_orders: {
+        Row: {
+          category_id: string | null
+          created_at: string
+          dealer_id: string
+          id: string
+          model_key: string | null
+          note: string | null
+          order_number: string
+          status: Database["public"]["Enums"]["sbom_order_status"]
+          updated_at: string
+        }
+        Insert: {
+          category_id?: string | null
+          created_at?: string
+          dealer_id: string
+          id?: string
+          model_key?: string | null
+          note?: string | null
+          order_number: string
+          status?: Database["public"]["Enums"]["sbom_order_status"]
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string | null
+          created_at?: string
+          dealer_id?: string
+          id?: string
+          model_key?: string | null
+          note?: string | null
+          order_number?: string
+          status?: Database["public"]["Enums"]["sbom_order_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sbom_orders_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "sbom_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
@@ -398,6 +683,15 @@ export type Database = {
         | "odoslane"
       payment_terms: "normal_21" | "fast_3"
       product_category: "stroje" | "baterie_ridery_traktory" | "prislusenstvo"
+      sbom_document_status: "uploading" | "processing" | "ready" | "error"
+      sbom_hotspot_source: "auto" | "manual"
+      sbom_order_status:
+        | "draft"
+        | "prijate"
+        | "potvrdene"
+        | "vybavovane"
+        | "pripravene_na_odoslanie"
+        | "odoslane"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -544,6 +838,16 @@ export const Constants = {
       ],
       payment_terms: ["normal_21", "fast_3"],
       product_category: ["stroje", "baterie_ridery_traktory", "prislusenstvo"],
+      sbom_document_status: ["uploading", "processing", "ready", "error"],
+      sbom_hotspot_source: ["auto", "manual"],
+      sbom_order_status: [
+        "draft",
+        "prijate",
+        "potvrdene",
+        "vybavovane",
+        "pripravene_na_odoslanie",
+        "odoslane",
+      ],
     },
   },
 } as const
