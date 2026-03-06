@@ -227,7 +227,7 @@ export default function CreateSbomOrder() {
       });
 
       // Send email notification (fire and forget)
-      const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
+      const catForEmail = categories.find((c) => c.id === selectedCategoryId);
       supabase.functions.invoke("notify-sbom-order", {
         body: {
           orderNumber: order.order_number,
