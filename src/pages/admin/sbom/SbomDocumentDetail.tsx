@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, sbom } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -66,11 +66,11 @@ export default function SbomDocumentDetail() {
 
   async function loadAll() {
     const [docRes, pagesRes, sectionsRes, indexRes, catalogRes] = await Promise.all([
-      supabase.from("sbom_documents").select("*").eq("id", id!).single(),
-      supabase.from("sbom_pages").select("*").eq("document_id", id!).order("page_index"),
-      supabase.from("sbom_model_sections").select("*").eq("document_id", id!).order("start_page"),
-      supabase.from("sbom_model_index").select("*").eq("document_id", id!).order("model"),
-      supabase.from("sbom_parts_catalog_items").select("*").eq("document_id", id!).order("article_number"),
+      sbom.from("sbom_documents").select("*").eq("id", id!).single(),
+      sbom.from("sbom_pages").select("*").eq("document_id", id!).order("page_index"),
+      sbom.from("sbom_model_sections").select("*").eq("document_id", id!).order("start_page"),
+      sbom.from("sbom_model_index").select("*").eq("document_id", id!).order("model"),
+      sbom.from("sbom_parts_catalog_items").select("*").eq("document_id", id!).order("article_number"),
     ]);
 
     setDocument((docRes.data as unknown as SbomDocument) || null);
@@ -112,7 +112,7 @@ export default function SbomDocumentDetail() {
 
   // Page inline editing
   async function updatePage(pageId: string, updates: Partial<SbomPage>) {
-    await supabase.from("sbom_pages").update(updates).eq("id", pageId);
+    await sbom.from("sbom_pages").update(updates).eq("id", pageId);
     setPages((prev) => prev.map((p) => (p.id === pageId ? { ...p, ...updates } : p)));
     toast.success("Strana aktualizovaná");
   }
@@ -147,7 +147,7 @@ export default function SbomDocumentDetail() {
         })
         .eq("id", editSection.id);
     } else {
-      await supabase.from("sbom_model_sections").insert({
+      await sbom.from("sbom_model_sections").insert({
         document_id: id,
         model_key: sectionModelKey.trim(),
         start_page: sectionStartPage,
@@ -161,19 +161,19 @@ export default function SbomDocumentDetail() {
   }
 
   async function deleteSection(sectionId: string) {
-    await supabase.from("sbom_model_sections").delete().eq("id", sectionId);
+    await sbom.from("sbom_model_sections").delete().eq("id", sectionId);
     toast.success("Sekcia zmazaná");
     loadAll();
   }
 
   async function deleteModelIndexEntry(entryId: string) {
-    await supabase.from("sbom_model_index").delete().eq("id", entryId);
+    await sbom.from("sbom_model_index").delete().eq("id", entryId);
     setModelIndex((prev) => prev.filter((m) => m.id !== entryId));
     toast.success("Záznam zmazaný");
   }
 
   async function deleteCatalogItem(itemId: string) {
-    await supabase.from("sbom_parts_catalog_items").delete().eq("id", itemId);
+    await sbom.from("sbom_parts_catalog_items").delete().eq("id", itemId);
     setCatalogItems((prev) => prev.filter((c) => c.id !== itemId));
     toast.success("Položka zmazaná");
   }

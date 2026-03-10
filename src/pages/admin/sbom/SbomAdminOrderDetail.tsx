@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { format } from "date-fns";
 import { sk } from "date-fns/locale";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, sbom } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -32,9 +32,9 @@ export default function SbomAdminOrderDetail() {
   useEffect(() => {
     if (!id) return;
     Promise.all([
-      supabase.from("sbom_orders").select("*").eq("id", id).single(),
-      supabase.from("sbom_order_items").select("*").eq("order_id", id).order("created_at"),
-      supabase.from("sbom_order_status_history").select("*").eq("order_id", id).order("changed_at"),
+      sbom.from("sbom_orders").select("*").eq("id", id).single(),
+      sbom.from("sbom_order_items").select("*").eq("order_id", id).order("created_at"),
+      sbom.from("sbom_order_status_history").select("*").eq("order_id", id).order("changed_at"),
     ]).then(async ([orderRes, itemsRes, historyRes]) => {
       const orderData = orderRes.data as unknown as SbomOrder;
       setOrder(orderData || null);
@@ -73,7 +73,7 @@ export default function SbomAdminOrderDetail() {
       changed_by: user.id,
     };
 
-    await supabase.from("sbom_order_status_history").insert(historyEntry);
+    await sbom.from("sbom_order_status_history").insert(historyEntry);
 
     setOrder({ ...order, status: newStatus });
     setHistory([

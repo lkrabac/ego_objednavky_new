@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { sbom } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,7 +51,7 @@ export function QuickAdd({ documentId, modelKey, currentPageIndex, onAddItem }: 
 
     try {
       // Step 1: Exact match on current page
-      const { data: exactPage } = await supabase
+      const { data: exactPage } = await sbom
         .from("sbom_parts_catalog_items")
         .select("*")
         .eq("document_id", documentId)
@@ -75,7 +75,7 @@ export function QuickAdd({ documentId, modelKey, currentPageIndex, onAddItem }: 
       }
 
       // Step 2: Suffix match on current page (e.g. "9" matches "202-9")
-      const { data: suffixPage } = await supabase
+      const { data: suffixPage } = await sbom
         .from("sbom_parts_catalog_items")
         .select("*")
         .eq("document_id", documentId)
@@ -99,7 +99,7 @@ export function QuickAdd({ documentId, modelKey, currentPageIndex, onAddItem }: 
       }
 
       // Step 3: Global exact match across entire model
-      const { data: globalMatch } = await supabase
+      const { data: globalMatch } = await sbom
         .from("sbom_parts_catalog_items")
         .select("*")
         .eq("document_id", documentId)

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, sbom } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -179,12 +179,12 @@ export default function SbomCreateOrder() {
           source_page_index: item.source_page_index,
         }));
 
-        const { error: itemsError } = await supabase.from("sbom_order_items").insert(items);
+        const { error: itemsError } = await sbom.from("sbom_order_items").insert(items);
         if (itemsError) throw itemsError;
       }
 
       // Status history
-      await supabase.from("sbom_order_status_history").insert({
+      await sbom.from("sbom_order_status_history").insert({
         order_id: orderData.id,
         old_status: null,
         new_status: status,

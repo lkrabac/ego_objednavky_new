@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { sbom } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -31,7 +31,7 @@ export function PartsCatalogList({
   useEffect(() => {
     async function load() {
       setLoading(true);
-      const { data } = await supabase
+      const { data } = await sbom
         .from("sbom_parts_catalog_items")
         .select("*")
         .eq("document_id", documentId)

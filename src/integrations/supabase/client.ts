@@ -15,3 +15,6 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     autoRefreshToken: true,
   }
 });
+
+// Untyped client for SBOM tables (not in auto-generated types)
+export const sbom = supabase as any;

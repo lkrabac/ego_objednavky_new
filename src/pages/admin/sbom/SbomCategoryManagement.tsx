@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, sbom } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,8 +53,8 @@ export default function SbomCategoryManagement() {
 
   async function loadData() {
     const [catsRes, docsRes] = await Promise.all([
-      supabase.from("sbom_categories").select("*").order("name"),
-      supabase.from("sbom_documents").select("*").order("created_at", { ascending: false }),
+      sbom.from("sbom_categories").select("*").order("name"),
+      sbom.from("sbom_documents").select("*").order("created_at", { ascending: false }),
     ]);
     setCategories((catsRes.data as unknown as SbomCategory[]) || []);
     setDocuments((docsRes.data as unknown as SbomDocument[]) || []);
@@ -97,7 +97,7 @@ export default function SbomCategoryManagement() {
 
   async function handleDeleteCategory() {
     if (!deleteCat) return;
-    await supabase.from("sbom_categories").delete().eq("id", deleteCat.id);
+    await sbom.from("sbom_categories").delete().eq("id", deleteCat.id);
     setDeleteCat(null);
     toast.success("Kategória zmazaná");
     loadData();
@@ -164,7 +164,7 @@ export default function SbomCategoryManagement() {
 
   async function handleDeleteDocument(doc: SbomDocument) {
     await supabase.storage.from("sbom-documents").remove([doc.storage_path]);
-    await supabase.from("sbom_documents").delete().eq("id", doc.id);
+    await sbom.from("sbom_documents").delete().eq("id", doc.id);
     toast.success("Dokument zmazaný");
     loadData();
   }
