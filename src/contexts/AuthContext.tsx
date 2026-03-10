@@ -27,10 +27,19 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+const defaultAuthContext: AuthContextType = {
+  session: null,
+  user: null,
+  role: null,
+  profile: null,
+  loading: true,
+  signIn: async () => ({ error: new Error("AuthProvider not mounted") }),
+  signOut: async () => {},
+};
+
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-  return ctx;
+  return ctx ?? defaultAuthContext;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
