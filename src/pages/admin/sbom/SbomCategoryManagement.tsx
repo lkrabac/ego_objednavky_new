@@ -79,15 +79,21 @@ export default function SbomCategoryManagement() {
   async function saveCategory() {
     if (!catName.trim()) return;
 
+    let error;
     if (editingCat) {
-      await sbom
+      ({ error } = await sbom
         .from("sbom_categories")
         .update({ name: catName.trim(), description: catDesc.trim() || null })
-        .eq("id", editingCat.id);
+        .eq("id", editingCat.id));
     } else {
-      await sbom
+      ({ error } = await sbom
         .from("sbom_categories")
-        .insert({ name: catName.trim(), description: catDesc.trim() || null });
+        .insert({ name: catName.trim(), description: catDesc.trim() || null }));
+    }
+
+    if (error) {
+      toast.error("Chyba: " + error.message);
+      return;
     }
 
     setCatDialog(false);
