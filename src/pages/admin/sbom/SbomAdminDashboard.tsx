@@ -43,7 +43,7 @@ export default function SbomAdminDashboard() {
 
   useEffect(() => {
     async function load() {
-      const { data: ordersData } = await supabase
+      const { data: ordersData } = await sbom
         .from("sbom_orders")
         .select("*")
         .order("created_at", { ascending: false });
@@ -76,7 +76,7 @@ export default function SbomAdminDashboard() {
       setArticleOrderIds(null);
       return;
     }
-    const { data } = await supabase
+    const { data } = await sbom
       .from("sbom_order_items")
       .select("order_id")
       .ilike("article_number", `%${articleSearch.trim()}%`);

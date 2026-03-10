@@ -80,12 +80,12 @@ export default function SbomCategoryManagement() {
     if (!catName.trim()) return;
 
     if (editingCat) {
-      await supabase
+      await sbom
         .from("sbom_categories")
         .update({ name: catName.trim(), description: catDesc.trim() || null })
         .eq("id", editingCat.id);
     } else {
-      await supabase
+      await sbom
         .from("sbom_categories")
         .insert({ name: catName.trim(), description: catDesc.trim() || null });
     }
@@ -128,7 +128,7 @@ export default function SbomCategoryManagement() {
 
       if (uploadError) throw uploadError;
 
-      const { data: doc, error: insertError } = await supabase
+      const { data: doc, error: insertError } = await sbom
         .from("sbom_documents")
         .insert({
           category_id: categoryId,

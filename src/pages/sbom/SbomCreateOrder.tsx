@@ -54,7 +54,7 @@ export default function SbomCreateOrder() {
 
   // Load categories
   useEffect(() => {
-    supabase
+    sbom
       .from("sbom_categories")
       .select("*")
       .order("name")
@@ -64,7 +64,7 @@ export default function SbomCreateOrder() {
   // Load documents when category selected
   useEffect(() => {
     if (!selectedCategory) return;
-    supabase
+    sbom
       .from("sbom_documents")
       .select("*")
       .eq("category_id", selectedCategory.id)
@@ -77,12 +77,12 @@ export default function SbomCreateOrder() {
   useEffect(() => {
     if (!selectedDocument) return;
     Promise.all([
-      supabase
+      sbom
         .from("sbom_model_sections")
         .select("*")
         .eq("document_id", selectedDocument.id)
         .order("start_page"),
-      supabase
+      sbom
         .from("sbom_model_index")
         .select("*")
         .eq("document_id", selectedDocument.id)
@@ -151,7 +151,7 @@ export default function SbomCreateOrder() {
     try {
       const status = asDraft ? "sbom_draft" : "sbom_prijate";
 
-      const { data: order, error: orderError } = await supabase
+      const { data: order, error: orderError } = await sbom
         .from("sbom_orders")
         .insert({
           dealer_id: user.id,

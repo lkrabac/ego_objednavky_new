@@ -35,7 +35,7 @@ export default function SbomDealerDashboard() {
 
   useEffect(() => {
     if (!user) return;
-    supabase
+    sbom
       .from("sbom_orders")
       .select("*")
       .eq("dealer_id", user.id)

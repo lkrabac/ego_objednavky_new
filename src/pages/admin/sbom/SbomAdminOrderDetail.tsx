@@ -56,7 +56,7 @@ export default function SbomAdminOrderDetail() {
   async function handleStatusChange() {
     if (!order || !newStatus || !user) return;
 
-    const { error } = await supabase
+    const { error } = await sbom
       .from("sbom_orders")
       .update({ status: newStatus, updated_at: new Date().toISOString() })
       .eq("id", order.id);

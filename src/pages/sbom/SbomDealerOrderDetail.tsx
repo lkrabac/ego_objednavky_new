@@ -38,7 +38,7 @@ export default function SbomDealerOrderDetail() {
 
   async function handleSubmit() {
     if (!order || !user) return;
-    const { error } = await supabase
+    const { error } = await sbom
       .from("sbom_orders")
       .update({ status: "sbom_prijate", updated_at: new Date().toISOString() })
       .eq("id", order.id);

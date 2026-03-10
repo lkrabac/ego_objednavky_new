@@ -93,7 +93,7 @@ export default function SbomDocumentDetail() {
     if (!document) return;
     setReprocessing(true);
     try {
-      await supabase
+      await sbom
         .from("sbom_documents")
         .update({ status: "processing" })
         .eq("id", document.id);
@@ -138,7 +138,7 @@ export default function SbomDocumentDetail() {
     if (!sectionModelKey.trim() || !id) return;
 
     if (editSection) {
-      await supabase
+      await sbom
         .from("sbom_model_sections")
         .update({
           model_key: sectionModelKey.trim(),
