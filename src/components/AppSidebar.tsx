@@ -5,8 +5,6 @@ import {
   Package,
   LogOut,
   MapPin,
-  Wrench,
-  FolderOpen,
 } from "lucide-react";
 import logo from "@/assets/logo-white.svg";
 import { NavLink } from "@/components/NavLink";
@@ -27,35 +25,23 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
-const dealerOrderItems = [
+const dealerItems = [
   { title: "Dashboard", url: "/dealer", icon: LayoutDashboard },
   { title: "Nová objednávka", url: "/dealer/orders/new", icon: ShoppingCart },
   { title: "Dodacie miesta", url: "/dealer/addresses", icon: MapPin },
 ];
 
-const dealerSbomItems = [
-  { title: "SBOM prehľad", url: "/dealer/sbom", icon: Wrench },
-  { title: "Nová SBOM obj.", url: "/dealer/sbom/orders/new", icon: ShoppingCart },
-];
-
-const adminOrderItems = [
+const adminItems = [
   { title: "Objednávky", url: "/admin", icon: ShoppingCart },
   { title: "Dealeri", url: "/admin/dealers", icon: Users },
   { title: "Produkty", url: "/admin/products", icon: Package },
-];
-
-const adminSbomItems = [
-  { title: "SBOM objednávky", url: "/admin/sbom", icon: Wrench },
-  { title: "SBOM kategórie", url: "/admin/sbom/categories", icon: FolderOpen },
 ];
 
 export function AppSidebar() {
   const { role, profile, signOut } = useAuth();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-
-  const orderItems = role === "admin" ? adminOrderItems : dealerOrderItems;
-  const sbomItems = role === "admin" ? adminSbomItems : dealerSbomItems;
+  const items = role === "admin" ? adminItems : dealerItems;
 
   return (
     <Sidebar collapsible="icon">
@@ -72,14 +58,13 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {/* Bežné objednávky */}
         <SidebarGroup>
           <SidebarGroupLabel>
-            {role === "admin" ? "Administrácia" : "Objednávky"}
+            {role === "admin" ? "Administrácia" : "Dealer"}
           </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {orderItems.map((item) => (
+              {items.map((item) => (
                 <SidebarMenuItem key={item.url}>
                   <SidebarMenuButton asChild>
                     <NavLink
