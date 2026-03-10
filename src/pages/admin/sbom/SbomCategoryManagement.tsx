@@ -115,7 +115,12 @@ export default function SbomCategoryManagement() {
     setUploadCategoryId(categoryId);
 
     try {
-      const storagePath = `${categoryId}/${Date.now()}_${file.name}`;
+      // Sanitize filename: remove special chars, replace spaces with underscores
+      const safeName = file.name
+        .replace(/[[\](){}]/g, "")
+        .replace(/\s+/g, "_")
+        .replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storagePath = `${categoryId}/${Date.now()}_${safeName}`;
 
       const { error: uploadError } = await supabase.storage
         .from("sbom-documents")
