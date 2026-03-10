@@ -83,7 +83,7 @@ export default function SbomCategoryManagement() {
     if (editingCat) {
       ({ error } = await sbom
         .from("sbom_categories")
-        .update({ name: catName.trim(), description: catDesc.trim() || null })
+        .update({ name: catName.trim() })
         .eq("id", editingCat.id));
     } else {
       ({ error } = await sbom
