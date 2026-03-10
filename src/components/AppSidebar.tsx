@@ -5,8 +5,6 @@ import {
   Package,
   LogOut,
   MapPin,
-  Wrench,
-  FolderOpen,
 } from "lucide-react";
 import logo from "@/assets/logo-white.svg";
 import { NavLink } from "@/components/NavLink";
@@ -27,34 +25,23 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
-const dealerRegularItems = [
+const dealerItems = [
   { title: "Dashboard", url: "/dealer", icon: LayoutDashboard },
   { title: "Nová objednávka", url: "/dealer/orders/new", icon: ShoppingCart },
   { title: "Dodacie miesta", url: "/dealer/addresses", icon: MapPin },
 ];
 
-const dealerSbomItems = [
-  { title: "SBOM Dashboard", url: "/dealer/sbom", icon: Wrench },
-  { title: "Nová objednávka ND", url: "/dealer/sbom/orders/new", icon: ShoppingCart },
-];
-
-const adminRegularItems = [
+const adminItems = [
   { title: "Objednávky", url: "/admin", icon: ShoppingCart },
   { title: "Dealeri", url: "/admin/dealers", icon: Users },
   { title: "Produkty", url: "/admin/products", icon: Package },
-];
-
-const adminSbomItems = [
-  { title: "SBOM Objednávky", url: "/admin/sbom", icon: Wrench },
-  { title: "Kategórie & Dokumenty", url: "/admin/sbom/categories", icon: FolderOpen },
 ];
 
 export function AppSidebar() {
   const { role, profile, signOut } = useAuth();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-  const regularItems = role === "admin" ? adminRegularItems : dealerRegularItems;
-  const sbomItems = role === "admin" ? adminSbomItems : dealerSbomItems;
+  const items = role === "admin" ? adminItems : dealerItems;
 
   return (
     <Sidebar collapsible="icon">
@@ -72,33 +59,12 @@ export function AppSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Objednávky (bežné)</SidebarGroupLabel>
+          <SidebarGroupLabel>
+            {role === "admin" ? "Administrácia" : "Dealer"}
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {regularItems.map((item) => (
-                <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to={item.url}
-                      end
-                      className="hover:bg-sidebar-accent/50"
-                      activeClassName="bg-sidebar-accent text-sidebar-primary font-medium"
-                    >
-                      <item.icon className="mr-2 h-4 w-4" />
-                      {!collapsed && <span>{item.title}</span>}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel>Náhradné diely (SBOM)</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {sbomItems.map((item) => (
+              {items.map((item) => (
                 <SidebarMenuItem key={item.url}>
                   <SidebarMenuButton asChild>
                     <NavLink
