@@ -88,7 +88,7 @@ export default function SbomCategoryManagement() {
     } else {
       ({ error } = await sbom
         .from("sbom_categories")
-        .insert({ name: catName.trim(), description: catDesc.trim() || null }));
+        .insert({ name: catName.trim() }));
     }
 
     if (error) {
