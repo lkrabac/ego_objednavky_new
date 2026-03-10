@@ -77,7 +77,7 @@ export function PdfViewer({
         canvas.height = viewport.height;
         canvas.width = viewport.width;
 
-        await page.render({ canvasContext: context, viewport }).promise;
+        await page.render({ canvasContext: context, viewport, canvas } as any).promise;
         setLoading(false);
       } catch (err) {
         console.error("Failed to render page:", err);

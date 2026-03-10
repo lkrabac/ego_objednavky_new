@@ -81,7 +81,7 @@ export default function SbomAdminDashboard() {
       .select("order_id")
       .ilike("article_number", `%${articleSearch.trim()}%`);
 
-    const ids = [...new Set((data || []).map((d: any) => d.order_id))];
+    const ids = [...new Set((data || []).map((d: any) => d.order_id))] as string[];
     setArticleOrderIds(ids);
   }
 
