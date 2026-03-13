@@ -1,19 +1,38 @@
 
 
-## Vylepšenie výberu produktov — predvolený zoznam + väčšia sekcia
+## Oprava backorder logiky — odstránenie položiek z pôvodnej objednávky
 
-### Čo sa zmení
+### Problém
+Keď admin presunie položku do backorderu, táto položka zostáva v pôvodnej objednávke s `confirmed_quantity = 0` a zobrazuje sa ako "Odobraté". Správne správanie: položky presunuté do backorderu by mali byť z pôvodnej objednávky úplne odstránené.
 
-1. **Produkty sa zobrazia ihneď** — bez nutnosti písať do vyhľadávania. Pod search polom sa zobrazí scrollovateľný zoznam všetkých aktívnych produktov (max ~20 viditeľných, zvyšok cez scroll). Vyhľadávanie filtruje tento zoznam v reálnom čase.
+### Aktuálny stav objednávky 202600012
+- Batéria 8.0Ah: `confirmed_quantity = 0`, ale riadok stále existuje → treba odstrániť
+- Backorder 202600013 bol vytvorený správne s batériou
 
-2. **Väčšia sekcia produktov** — zoznam dostupných produktov bude mať výšku cca `max-h-96` (384px) namiesto aktuálnych `max-h-48`, s použitím `ScrollArea` pre plynulý scroll.
+### Zmeny
 
-3. **Zoznam sa zobrazuje vždy** — odstráni sa podmienka `search &&` pri renderovaní zoznamu produktov. Produkty budú viditeľné okamžite po načítaní stránky.
+**1. Oprava dát — objednávka 202600012**
+Odstránenie položky "Batéria EGO Power+ 8.0 Ah" (item_id: `34c9a07f-...`) z order_items, keďže je v backorderi 202600013.
 
-### Technické zmeny v `CreateOrder.tsx`
+**2. Oprava kódu — `src/pages/admin/AdminOrderDetail.tsx`**
+Po vytvorení backorderu (krok 6, riadok ~371) pridať mazanie pôvodných položiek, ktoré boli plne presunuté do backorderu (confirmed_quantity = 0 a backorder enabled):
 
-- Odstrániť podmienku `search && filteredProducts.length > 0` → nahradiť len `filteredProducts.length > 0`
-- Zmeniť `max-h-48` na `max-h-96` na kontajneri zoznamu
-- Zvýšiť limit `.slice(0, 10)` na `.slice(0, 30)` aby sa zobrazilo viac produktov
-- Importovať `ScrollArea` pre lepší scroll UX
+```typescript
+// After inserting backorder items, delete fully-backordered items from original order
+const fullyBackorderedItemIds = backorderEntries
+  .filter(([itemId]) => {
+    const ci = confirmationItems[itemId];
+    return ci && ci.confirmedQuantity === 0;
+  })
+  .map(([itemId]) => itemId);
+
+if (fullyBackorderedItemIds.length > 0) {
+  await supabase
+    .from("order_items")
+    .delete()
+    .in("id", fullyBackorderedItemIds);
+}
+```
+
+Položky, kde bolo množstvo iba znížené (nie na 0), zostanú v pôvodnej objednávke so zníženým `confirmed_quantity`.
 
