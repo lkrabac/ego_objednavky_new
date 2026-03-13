@@ -369,6 +369,22 @@ export default function AdminOrderDetail() {
           });
 
           await supabase.from("order_items").insert(boItems);
+
+          // Delete fully-backordered items from original order (confirmed_quantity = 0)
+          const fullyBackorderedItemIds = backorderEntries
+            .filter(([itemId]) => {
+              const ci = confirmationItems[itemId];
+              return ci && ci.confirmedQuantity === 0;
+            })
+            .map(([itemId]) => itemId);
+
+          if (fullyBackorderedItemIds.length > 0) {
+            await supabase
+              .from("order_items")
+              .delete()
+              .in("id", fullyBackorderedItemIds);
+          }
+
           toast({ title: "Backorder vytvorený", description: `Objednávka ${(backorderOrder as any).order_number} bola vytvorená s ${boItems.length} položkami.` });
         }
       }
