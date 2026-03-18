@@ -13,7 +13,8 @@ import { useToast } from "@/hooks/use-toast";
 import { calculatePrices, PAYMENT_TERMS_LABELS, CATEGORY_LABELS, removeDiacritics, DISCOUNT_GROUP_LABELS } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
-import { Minus, Plus, Search, Trash2 } from "lucide-react";
+import { Info, Minus, Plus, Search, Trash2 } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -267,6 +268,18 @@ export default function CreateOrder() {
   return (
     <AppLayout title="Nová objednávka">
       <div className="max-w-4xl space-y-6">
+        {/* New products notification */}
+        <Alert className="border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950">
+          <Info className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          <AlertTitle className="text-blue-800 dark:text-blue-300">Pridané produkty</AlertTitle>
+          <AlertDescription className="text-blue-700 dark:text-blue-400">
+            <ul className="list-disc pl-4 mt-1 space-y-0.5">
+              <li><strong>BA2800T-PROMO</strong> — Promo batéria</li>
+              <li><strong>BA5600T-K4PROMO2</strong> — Sada batérií k rideru/traktoru</li>
+            </ul>
+          </AlertDescription>
+        </Alert>
+
         {/* Step 1: Payment terms */}
         <Card>
           <CardHeader>
