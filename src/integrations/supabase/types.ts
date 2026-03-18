@@ -285,7 +285,6 @@ export type Database = {
           active: boolean
           category: Database["public"]["Enums"]["product_category"]
           created_at: string
-          display_category: string | null
           id: string
           name: string
           retail_price_with_vat: number
@@ -296,7 +295,6 @@ export type Database = {
           active?: boolean
           category: Database["public"]["Enums"]["product_category"]
           created_at?: string
-          display_category?: string | null
           id?: string
           name: string
           retail_price_with_vat: number
@@ -307,7 +305,6 @@ export type Database = {
           active?: boolean
           category?: Database["public"]["Enums"]["product_category"]
           created_at?: string
-          display_category?: string | null
           id?: string
           name?: string
           retail_price_with_vat?: number

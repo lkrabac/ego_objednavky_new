@@ -118,7 +118,6 @@ export default function EditOrder() {
             category: item.category_snapshot,
             retail_price_with_vat: Number(item.unit_price_with_vat),
             active: true,
-            display_category: null,
             created_at: "",
             updated_at: "",
           },
