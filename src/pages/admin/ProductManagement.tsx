@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { CATEGORY_LABELS, removeDiacritics, detectCategoryBySku } from "@/lib/constants";
+import { CATEGORY_LABELS, DISPLAY_CATEGORY_LABELS, removeDiacritics, detectCategoryBySku, detectDisplayCategory } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 
@@ -30,16 +30,19 @@ export default function ProductManagement() {
   const [sku, setSku] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ProductCategory>("stroje");
+  const [displayCategory, setDisplayCategory] = useState<string>("kosacky");
   const [price, setPrice] = useState("");
 
   // Auto-detect category when SKU or name changes
   function handleSkuChange(val: string) {
     setSku(val);
     setCategory(detectCategoryBySku(val, name));
+    setDisplayCategory(detectDisplayCategory(val, name));
   }
   function handleNameChange(val: string) {
     setName(val);
     setCategory(detectCategoryBySku(sku, val));
+    setDisplayCategory(detectDisplayCategory(sku, val));
   }
 
   // Edit product form
@@ -47,6 +50,7 @@ export default function ProductManagement() {
   const [editSku, setEditSku] = useState("");
   const [editName, setEditName] = useState("");
   const [editCategory, setEditCategory] = useState<ProductCategory>("stroje");
+  const [editDisplayCategory, setEditDisplayCategory] = useState<string>("kosacky");
   const [editPrice, setEditPrice] = useState("");
   const [editActive, setEditActive] = useState(true);
 
@@ -77,7 +81,7 @@ export default function ProductManagement() {
     if (!sku || !name || !price) return;
     const { data, error } = await supabase
       .from("products")
-      .insert({ sku, name, category, retail_price_with_vat: parseFloat(price) })
+      .insert({ sku, name, category, display_category: displayCategory, retail_price_with_vat: parseFloat(price) })
       .select()
       .single();
 
@@ -96,6 +100,7 @@ export default function ProductManagement() {
     setEditSku(p.sku);
     setEditName(p.name);
     setEditCategory(p.category);
+    setEditDisplayCategory(p.display_category || "kosacky");
     setEditPrice(String(p.retail_price_with_vat));
     setEditActive(p.active);
     setEditDialogOpen(true);
@@ -109,6 +114,7 @@ export default function ProductManagement() {
         sku: editSku,
         name: editName,
         category: editCategory,
+        display_category: editDisplayCategory,
         retail_price_with_vat: parseFloat(editPrice),
         active: editActive,
       })
@@ -228,6 +234,17 @@ export default function ProductManagement() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div>
+                    <Label>Zobrazená kategória</Label>
+                    <Select value={displayCategory} onValueChange={setDisplayCategory}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(DISPLAY_CATEGORY_LABELS).map(([k, v]) => (
+                          <SelectItem key={k} value={k}>{v}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <div><Label>Predajná cena s DPH (€)</Label><Input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
                   <Button onClick={addProduct} className="w-full">Pridať</Button>
                 </div>
@@ -265,6 +282,17 @@ export default function ProductManagement() {
                   </SelectContent>
                 </Select>
               </div>
+              <div>
+                <Label>Zobrazená kategória</Label>
+                <Select value={editDisplayCategory} onValueChange={setEditDisplayCategory}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(DISPLAY_CATEGORY_LABELS).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>{v}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div><Label>Predajná cena s DPH (€)</Label><Input type="number" step="0.01" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} /></div>
               <div className="flex items-center gap-2">
                 <input type="checkbox" id="editActive" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} className="h-4 w-4" />
@@ -290,7 +318,7 @@ export default function ProductManagement() {
                       <span className={`font-medium ${!p.active ? "line-through text-muted-foreground" : ""}`}>{p.name}</span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <Badge variant="outline">{CATEGORY_LABELS[p.category]}</Badge>
+                      <Badge variant="outline">{(p.display_category && DISPLAY_CATEGORY_LABELS[p.display_category]) || CATEGORY_LABELS[p.category]}</Badge>
                       {!p.active && <Badge variant="secondary">Neaktívny</Badge>}
                       <span className="font-medium w-[80px] text-right">{Number(p.retail_price_with_vat).toFixed(2)} €</span>
                       <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(p)}>

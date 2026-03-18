@@ -34,6 +34,86 @@ export const CATEGORY_LABELS: Record<ProductCategory, string> = {
   prislusenstvo: "Príslušenstvo",
 };
 
+export const DISPLAY_CATEGORY_LABELS: Record<string, string> = {
+  kosacky: "Kosačky",
+  traktory_ridery: "Traktory & Ridery",
+  roboticke_kosacky: "Robotické kosačky",
+  multi_tool: "Multi-Tool",
+  vyzinace_krovinorezy: "Vyžínače & Krovinorezy",
+  retazove_pily: "Reťazové píly",
+  fukare: "Fukáre",
+  snehove_frezy: "Snehové frézy",
+  plotostrihy: "Plotostrihy",
+  teleskopicky_system: "Teleskopický systém",
+  lifestyle: "Lifestyle",
+  agro_stroje: "Agro stroje",
+  cistenie_povrchov: "Čistenie povrchov",
+  komunalny_rad_prox: "Komunálny rad ProX",
+  baterie_nabijacky: "Batérie a nabíjačky",
+  prislusenstvo: "Príslušenstvo",
+};
+
+export const DISPLAY_CATEGORY_TEXT_MAP: Record<string, string> = {
+  "kosacky": "kosacky",
+  "kosačky": "kosacky",
+  "roboticke kosacky": "roboticke_kosacky",
+  "robotické kosačky": "roboticke_kosacky",
+  "traktory a ridery": "traktory_ridery",
+  "traktory & ridery": "traktory_ridery",
+  "multi-tool": "multi_tool",
+  "multi-tool systém": "multi_tool",
+  "multi-tool system": "multi_tool",
+  "vyzinace": "vyzinace_krovinorezy",
+  "vyžínače": "vyzinace_krovinorezy",
+  "krovinorezy": "vyzinace_krovinorezy",
+  "krovinorézy": "vyzinace_krovinorezy",
+  "retazove pily": "retazove_pily",
+  "reťazové píly": "retazove_pily",
+  "fukare": "fukare",
+  "fukáre": "fukare",
+  "snehove frezy": "snehove_frezy",
+  "snehové frézy": "snehove_frezy",
+  "plotostrihy": "plotostrihy",
+  "teleskopicky system": "teleskopicky_system",
+  "teleskopický systém": "teleskopicky_system",
+  "lifestyle": "lifestyle",
+  "agro stroje": "agro_stroje",
+  "cistenie povrchov": "cistenie_povrchov",
+  "čistenie povrchov": "cistenie_povrchov",
+  "komunalny rad prox": "komunalny_rad_prox",
+  "komunálny rad prox": "komunalny_rad_prox",
+  "batérie": "baterie_nabijacky",
+  "baterie": "baterie_nabijacky",
+  "nabíjačky": "baterie_nabijacky",
+  "nabijacky": "baterie_nabijacky",
+  "batérie a nabíjačky": "baterie_nabijacky",
+  "príslušenstvo": "prislusenstvo",
+  "prislusenstvo": "prislusenstvo",
+  "nadstavce": "prislusenstvo",
+  "pohonná jednotka": "multi_tool",
+  "pohonna jednotka": "multi_tool",
+};
+
+export function detectDisplayCategory(sku: string, name?: string, categoryText?: string): string {
+  // 1. Try categoryText from feed
+  if (categoryText) {
+    const normalized = removeDiacritics(categoryText.trim());
+    for (const [key, val] of Object.entries(DISPLAY_CATEGORY_TEXT_MAP)) {
+      if (removeDiacritics(key) === normalized) return val;
+    }
+    // Partial match
+    for (const [key, val] of Object.entries(DISPLAY_CATEGORY_TEXT_MAP)) {
+      if (normalized.includes(removeDiacritics(key))) return val;
+    }
+  }
+  // 2. SKU prefix detection
+  const skuUpper = sku.toUpperCase();
+  if (skuUpper.startsWith("ZT") || skuUpper.startsWith("TR")) return "traktory_ridery";
+  if (["BA", "CH", "CHV", "CCH", "BH", "BHX", "CHX", "PGX", "HC"].some(p => skuUpper.startsWith(p))) return "baterie_nabijacky";
+  // 3. Default
+  return "kosacky";
+}
+
 export const DISCOUNT_GROUP_LABELS: Record<DiscountGroup, string> = {
   K1: "K1",
   K2: "K2",

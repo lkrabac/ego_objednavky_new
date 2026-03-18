@@ -13,14 +13,18 @@ import {
   calculatePrices,
   PAYMENT_TERMS_LABELS,
   CATEGORY_LABELS,
+  DISPLAY_CATEGORY_LABELS,
   DEALER_EDITABLE_STATUSES,
   removeDiacritics,
   DISCOUNT_GROUP_LABELS,
 } from "@/lib/constants";
 import type { Database } from "@/integrations/supabase/types";
 import { Textarea } from "@/components/ui/textarea";
-import { Minus, Plus, Search, Trash2 } from "lucide-react";
+import { Minus, Package, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
 type PaymentTerms = Database["public"]["Enums"]["payment_terms"];
@@ -64,6 +68,7 @@ export default function EditOrder() {
   const [deliveryAddresses, setDeliveryAddresses] = useState<DeliveryAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
   const [inventoryMap, setInventoryMap] = useState<Record<string, number>>({});
+  const [activeCategory, setActiveCategory] = useState<string>("all");
   const vatRate = 23;
 
   function getStockStatus(sku: string, orderedQty?: number) {
@@ -194,6 +199,18 @@ export default function EditOrder() {
       (removeDiacritics(p.name).includes(removeDiacritics(search)) ||
         removeDiacritics(p.sku).includes(removeDiacritics(search)))
   );
+
+  const categoryFilteredProducts = activeCategory === "all"
+    ? filteredProducts
+    : filteredProducts.filter((p) => p.display_category === activeCategory);
+
+  function getStockBadgeClass(stockColor: string): string {
+    if (stockColor === "bg-green-500")
+      return "bg-green-100 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800";
+    if (stockColor === "bg-yellow-500")
+      return "bg-yellow-100 text-yellow-700 border-yellow-200 dark:bg-yellow-950 dark:text-yellow-400 dark:border-yellow-800";
+    return "bg-red-100 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800";
+  }
 
   const summary = lines.reduce(
     (acc, l) => {
@@ -347,125 +364,237 @@ export default function EditOrder() {
           </CardContent>
         </Card>
 
-        {/* Stock legend */}
+        {/* Step 3: Product browser */}
         <Card>
-          <CardContent className="py-4">
-            <p className="text-sm font-medium mb-2">Legenda dostupnosti skladu</p>
-            <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-green-500" /> Skladom — pripravené na dodanie</span>
-              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-yellow-500" /> Obmedzená dostupnosť — dodanie potvrdíme po spracovaní</span>
-              <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" /> Vypredané — kontaktujte nás pre dostupnosť</span>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base">3. Produkty</CardTitle>
+              {lines.length > 0 && (
+                <Badge variant="secondary" className="gap-1">
+                  <ShoppingCart className="h-3 w-3" />
+                  {lines.length} {lines.length === 1 ? "produkt" : lines.length < 5 ? "produkty" : "produktov"}
+                </Badge>
+              )}
             </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex gap-3">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Hľadať podľa SKU alebo názvu..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <Select value={activeCategory} onValueChange={setActiveCategory}>
+                <SelectTrigger className="w-[200px] shrink-0">
+                  <SelectValue placeholder="Kategória" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Všetky kategórie</SelectItem>
+                  {Object.entries(DISPLAY_CATEGORY_LABELS).map(([key, label]) => (
+                    <SelectItem key={key} value={key}>{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {categoryFilteredProducts.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">
+                <Package className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                {search ? "Žiadne produkty pre toto vyhľadávanie" : "Žiadne produkty v tejto kategórii"}
+              </div>
+            ) : (
+              <ScrollArea className="h-[420px]">
+                <div className="space-y-2 pr-3">
+                  <TooltipProvider delayDuration={200}>
+                    {categoryFilteredProducts.map((p) => {
+                      const stock = getStockStatus(p.sku);
+                      return (
+                        <button
+                          key={p.id}
+                          onClick={() => addProduct(p)}
+                          className="w-full flex items-center gap-3 rounded-lg border p-3 hover:bg-muted/50 hover:border-primary/30 transition-colors text-left group"
+                        >
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-medium text-sm leading-tight">{p.name}</span>
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal text-muted-foreground">
+                                {(p.display_category && DISPLAY_CATEGORY_LABELS[p.display_category]) || CATEGORY_LABELS[p.category]}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 cursor-help ${getStockBadgeClass(stock.color)}`}>
+                                    {stock.label}
+                                  </Badge>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="max-w-[250px]">
+                                  <p className="text-xs">{stock.tooltip}</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="font-semibold text-sm">{p.retail_price_with_vat.toFixed(2)} €</p>
+                            <p className="text-[10px] text-muted-foreground">s DPH</p>
+                          </div>
+                          <div className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Plus className="h-4 w-4 text-primary" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </TooltipProvider>
+                </div>
+              </ScrollArea>
+            )}
           </CardContent>
         </Card>
 
-        {/* Products */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">3. Produkty</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Hľadať podľa SKU alebo názvu..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-
-            {search && filteredProducts.length > 0 && (
-              <div className="border rounded-lg max-h-48 overflow-auto">
-                <TooltipProvider delayDuration={200}>
-                {filteredProducts.slice(0, 10).map((p) => {
-                  const stock = getStockStatus(p.sku);
-                  return (
-                    <button
-                      key={p.id}
-                      onClick={() => addProduct(p)}
-                      className="w-full flex items-center justify-between p-2 hover:bg-muted/50 text-left text-sm border-b last:border-b-0"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 cursor-help ${stock.color}`} title={stock.label} />
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-[250px]">
-                            <p className="text-xs">{stock.tooltip}</p>
-                          </TooltipContent>
-                        </Tooltip>
-                        <div>
-                          <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>{" "}
-                          <span>{p.name}</span>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-xs text-muted-foreground">{CATEGORY_LABELS[p.category]}</div>
-                        <div className="font-medium">{p.retail_price_with_vat.toFixed(2)} € s DPH</div>
-                      </div>
-                    </button>
-                  );
-                })}
-                </TooltipProvider>
+        {/* Selected products (order lines) */}
+        {lines.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <ShoppingCart className="h-4 w-4" />
+                  Vybrané produkty
+                </CardTitle>
+                <Badge variant="secondary">
+                  {lines.length} {lines.length === 1 ? "položka" : lines.length < 5 ? "položky" : "položiek"}
+                </Badge>
               </div>
-            )}
+            </CardHeader>
+            <CardContent>
+              {/* Desktop: Table layout */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[40%]">Produkt</TableHead>
+                      <TableHead className="text-center">Množstvo</TableHead>
+                      <TableHead className="text-right">Jedn. cena</TableHead>
+                      <TableHead className="text-right">Celkom</TableHead>
+                      <TableHead className="w-10"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {lines.map((line) => {
+                      const prices = calculatePrices(line.product.retail_price_with_vat, line.discountPercent, vatRate, line.quantity);
+                      const stock = getStockStatus(line.product.sku, line.quantity);
+                      return (
+                        <TableRow key={line.product.id}>
+                          <TableCell>
+                            <div className="space-y-0.5">
+                              <p className="font-medium text-sm">{line.product.name}</p>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-xs text-muted-foreground">{line.product.sku}</span>
+                                <span className="text-muted-foreground">·</span>
+                                <span className="text-xs text-muted-foreground">Zľava {line.discountPercent}%</span>
+                              </div>
+                              <TooltipProvider delayDuration={200}>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 cursor-help ${getStockBadgeClass(stock.color)}`}>
+                                      {stock.label}
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top" className="max-w-[250px]">
+                                    <p className="text-xs">{stock.tooltip}</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center justify-center gap-1">
+                              <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateQty(line.product.id, -1)}>
+                                <Minus className="h-3 w-3" />
+                              </Button>
+                              <span className="w-8 text-center text-sm font-medium">{line.quantity}</span>
+                              <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateQty(line.product.id, 1)}>
+                                <Plus className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <p className="text-sm">{prices.unitPriceWithVat.toFixed(2)} €</p>
+                            <p className="text-xs text-muted-foreground">{prices.unitPriceWithoutVat.toFixed(2)} € bez DPH</p>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <p className="text-sm font-semibold">{prices.totalWithVat.toFixed(2)} €</p>
+                            <p className="text-xs text-muted-foreground">{prices.totalWithoutVat.toFixed(2)} € bez DPH</p>
+                          </TableCell>
+                          <TableCell>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => removeLine(line.product.id)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
 
-            {lines.length > 0 && (
-              <div className="space-y-2">
-                <Separator />
+              {/* Mobile: Card layout */}
+              <div className="md:hidden space-y-3">
                 {lines.map((line) => {
-                  const prices = calculatePrices(
-                    line.product.retail_price_with_vat,
-                    line.discountPercent,
-                    vatRate,
-                    line.quantity
-                  );
+                  const prices = calculatePrices(line.product.retail_price_with_vat, line.discountPercent, vatRate, line.quantity);
                   const stock = getStockStatus(line.product.sku, line.quantity);
                   return (
-                    <div key={line.product.id} className="flex items-center gap-3 rounded-lg border p-3">
-                      <TooltipProvider delayDuration={200}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className={`inline-block h-3 w-3 rounded-full shrink-0 cursor-help ring-2 ring-transparent hover:ring-muted-foreground/30 transition-all ${stock.color}`} />
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-[250px]">
-                            <p className="text-xs">{stock.tooltip}</p>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm truncate">{line.product.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {line.product.sku} · Zľava {line.discountPercent}%
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {prices.unitPriceWithoutVat.toFixed(2)} € bez DPH · {prices.unitPriceWithVat.toFixed(2)} € s DPH
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateQty(line.product.id, -1)}>
-                          <Minus className="h-3 w-3" />
-                        </Button>
-                        <span className="w-8 text-center text-sm font-medium">{line.quantity}</span>
-                        <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateQty(line.product.id, 1)}>
-                          <Plus className="h-3 w-3" />
+                    <div key={line.product.id} className="rounded-lg border p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-sm">{line.product.name}</p>
+                          <p className="font-mono text-xs text-muted-foreground">{line.product.sku}</p>
+                        </div>
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive shrink-0" onClick={() => removeLine(line.product.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
-                      <div className="text-right min-w-[100px]">
-                        <p className="text-sm font-medium">{prices.totalWithVat.toFixed(2)} €</p>
-                        <p className="text-xs text-muted-foreground">{prices.totalWithoutVat.toFixed(2)} € bez DPH</p>
+                      <div className="flex items-center gap-2">
+                        <TooltipProvider delayDuration={200}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 cursor-help ${getStockBadgeClass(stock.color)}`}>
+                                {stock.label}
+                              </Badge>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="max-w-[250px]">
+                              <p className="text-xs">{stock.tooltip}</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                        <span className="text-xs text-muted-foreground">Zľava {line.discountPercent}%</span>
                       </div>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeLine(line.product.id)}>
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1">
+                          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => updateQty(line.product.id, -1)}>
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <span className="w-10 text-center text-sm font-medium">{line.quantity}</span>
+                          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => updateQty(line.product.id, 1)}>
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-semibold text-sm">{prices.totalWithVat.toFixed(2)} €</p>
+                          <p className="text-xs text-muted-foreground">{prices.totalWithoutVat.toFixed(2)} € bez DPH</p>
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Note */}
         <Card>

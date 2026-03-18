@@ -73,6 +73,49 @@ function detectCategory(sku: string, name: string, categoryText?: string): strin
   return "stroje";
 }
 
+// Map feed CATEGORYTEXT values to display categories
+const DISPLAY_CATEGORY_TEXT_MAP: Record<string, string> = {
+  "kosacky": "kosacky",
+  "roboticke kosacky": "roboticke_kosacky",
+  "traktory a ridery": "traktory_ridery",
+  "multi-tool": "multi_tool",
+  "multi-tool system": "multi_tool",
+  "pohonna jednotka": "multi_tool",
+  "krovinorezy": "vyzinace_krovinorezy",
+  "retazove pily": "retazove_pily",
+  "fukare": "fukare",
+  "snehove frezy": "snehove_frezy",
+  "plotostrihy": "plotostrihy",
+  "teleskopicky system": "teleskopicky_system",
+  "lifestyle": "lifestyle",
+  "agro stroje": "agro_stroje",
+  "cistenie povrchov": "cistenie_povrchov",
+  "komunalny rad prox": "komunalny_rad_prox",
+  "baterie": "baterie_nabijacky",
+  "nabijacky": "baterie_nabijacky",
+  "baterie a nabijacky": "baterie_nabijacky",
+  "prislusenstvo": "prislusenstvo",
+  "nadstavce": "prislusenstvo",
+};
+
+function detectDisplayCategory(sku: string, _name: string, categoryText?: string): string {
+  if (categoryText) {
+    const cats = categoryText.split(",").map(c => c.trim());
+    for (const cat of cats) {
+      const catNorm = norm(cat);
+      if (catNorm === "vsetky produkty") continue;
+      if (DISPLAY_CATEGORY_TEXT_MAP[catNorm] !== undefined) return DISPLAY_CATEGORY_TEXT_MAP[catNorm];
+      for (const [key, val] of Object.entries(DISPLAY_CATEGORY_TEXT_MAP)) {
+        if (catNorm.includes(key) || key.includes(catNorm)) return val;
+      }
+    }
+  }
+  const skuUpper = sku.toUpperCase();
+  if (skuUpper.startsWith("ZT") || skuUpper.startsWith("TR")) return "traktory_ridery";
+  if (["BA", "CH", "CHV", "CCH", "BH", "BHX", "CHX", "PGX", "HC"].some(p => skuUpper.startsWith(p))) return "baterie_nabijacky";
+  return "kosacky";
+}
+
 function extractSku(item: any, skuSelector: string): string | null {
   // First try direct element
   const direct = item.querySelector(skuSelector)?.textContent?.trim();
@@ -214,8 +257,9 @@ serve(async (req) => {
           : null;
 
         const category = detectCategory(sku, name, categoryText || undefined);
+        const display_category = detectDisplayCategory(sku, name, categoryText || undefined);
 
-        console.log(`Product ${sku}: categoryText="${categoryText}" -> ${category}`);
+        console.log(`Product ${sku}: categoryText="${categoryText}" -> ${category}, display=${display_category}`);
 
         const { data: existing } = await adminClient
           .from("products")
@@ -226,13 +270,13 @@ serve(async (req) => {
         if (existing) {
           await adminClient
             .from("products")
-            .update({ name, retail_price_with_vat: price, category })
+            .update({ name, retail_price_with_vat: price, category, display_category })
             .eq("sku", sku);
           updated++;
         } else {
           await adminClient
             .from("products")
-            .insert({ sku, name, retail_price_with_vat: price, category });
+            .insert({ sku, name, retail_price_with_vat: price, category, display_category });
           inserted++;
         }
       } catch (e) {
